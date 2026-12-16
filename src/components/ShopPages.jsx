@@ -1980,9 +1980,7 @@ export function CheckoutPage({
     }
 
     if (!acceptedTerms) {
-      const msg = 'Please accept the Terms & Conditions and Privacy Policy to continue.';
-      setTermsError(msg);
-      setSubmitError(msg);
+      setTermsError('Please accept the Terms & Conditions and Privacy Policy to continue.');
       return;
     }
     setTermsError('');
@@ -3384,7 +3382,11 @@ export function CheckoutPage({
               </p>
             )}
 
-            {submitError && <p className="form-error-msg">{submitError}</p>}
+            {submitError && submitError !== termsError && (
+              <p className="form-error-msg" role="alert">
+                {submitError}
+              </p>
+            )}
 
             <button
               type="button"
