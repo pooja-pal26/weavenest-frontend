@@ -1,5 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { ArrowRightIcon, HeartIcon, LockIcon, ShieldCheckIcon } from './Icons';
+import {
+  validateFullName,
+  validateIndianMobile,
+  validateEmail,
+} from '../utils/formValidation';
 
 export default function AuthPage({
   initialMode = 'login',
@@ -22,6 +27,7 @@ export default function AuthPage({
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState({});
   const [infoMsg, setInfoMsg] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -88,22 +94,31 @@ export default function AuthPage({
     otpRefs.current[focusIdx]?.focus();
   };
 
+  const validateAuthField = (field, value) => {
+    let msg = '';
+    if (field === 'name') msg = validateFullName(value);
+    else if (field === 'phone') msg = validateIndianMobile(value, { required: true });
+    else if (field === 'email') msg = validateEmail(value);
+    setFieldErrors((prev) => ({ ...prev, [field]: msg }));
+    return msg;
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     const cleanEmail = email.trim();
-    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      setError('Please enter a valid email address.');
-      return;
-    }
+    const emailErr = validateEmail(cleanEmail);
 
     if (mode === 'register') {
-      if (!name.trim()) {
-        setError('Please enter your full name.');
-        return;
-      }
-      const phoneDigits = phone.replace(/\D/g, '');
-      if (phone.trim() && phoneDigits.length < 10) {
-        setError('Please enter a valid 10-digit mobile number.');
+      const nameErr = validateFullName(name);
+      const phoneErr = validateIndianMobile(phone, { required: true });
+      const nextErrors = {
+        name: nameErr,
+        phone: phoneErr,
+        email: emailErr,
+      };
+      setFieldErrors(nextErrors);
+      if (nameErr || phoneErr || emailErr) {
+        setError('');
         return;
       }
       if (password.length < 6) {
@@ -118,9 +133,16 @@ export default function AuthPage({
         setError('Passwords do not match. Please re-enter carefully.');
         return;
       }
-    } else if (!password) {
-      setError('Please enter your password.');
-      return;
+    } else {
+      setFieldErrors({ email: emailErr });
+      if (emailErr) {
+        setError('');
+        return;
+      }
+      if (!password) {
+        setError('Please enter your password.');
+        return;
+      }
     }
 
     setError('');
@@ -324,6 +346,7 @@ export default function AuthPage({
                   onClick={() => {
                     setMode('login');
                     setError('');
+                    setFieldErrors({});
                     setInfoMsg('');
                   }}
                 >
@@ -337,6 +360,7 @@ export default function AuthPage({
                   onClick={() => {
                     setMode('register');
                     setError('');
+                    setFieldErrors({});
                     setInfoMsg('');
                   }}
                 >
@@ -567,20 +591,43 @@ export default function AuthPage({
                         autoComplete="name"
                         placeholder="First and last name"
                         value={name}
-                        onChange={(e) => setName(e.target.value)}
+                        aria-invalid={Boolean(fieldErrors.name)}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setName(val);
+                          if (fieldErrors.name) validateAuthField('name', val);
+                        }}
+                        onBlur={(e) => validateAuthField('name', e.target.value)}
                       />
+                      {fieldErrors.name && (
+                        <p className="auth-error-msg" role="alert">
+                          {fieldErrors.name}
+                        </p>
+                      )}
                     </div>
                     <div className="auth-field">
-                      <label htmlFor="auth-phone">Mobile Number (Optional)</label>
+                      <label htmlFor="auth-phone">Mobile Number *</label>
                       <input
                         id="auth-phone"
                         type="tel"
+                        inputMode="numeric"
                         autoComplete="tel"
                         maxLength={15}
                         placeholder="10-digit mobile number"
                         value={phone}
-                        onChange={(e) => setPhone(e.target.value)}
+                        aria-invalid={Boolean(fieldErrors.phone)}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setPhone(val);
+                          if (fieldErrors.phone) validateAuthField('phone', val);
+                        }}
+                        onBlur={(e) => validateAuthField('phone', e.target.value)}
                       />
+                      {fieldErrors.phone && (
+                        <p className="auth-error-msg" role="alert">
+                          {fieldErrors.phone}
+                        </p>
+                      )}
                     </div>
                   </div>
                 )}
@@ -593,8 +640,19 @@ export default function AuthPage({
                     autoComplete="email"
                     placeholder="you@example.com"
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    aria-invalid={Boolean(fieldErrors.email)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setEmail(val);
+                      if (fieldErrors.email) validateAuthField('email', val);
+                    }}
+                    onBlur={(e) => validateAuthField('email', e.target.value)}
                   />
+                  {fieldErrors.email && (
+                    <p className="auth-error-msg" role="alert">
+                      {fieldErrors.email}
+                    </p>
+                  )}
                 </div>
 
                 <div className="auth-field">

@@ -10,17 +10,12 @@ export function getCartSessionId() {
   try {
     let sessionId = window.localStorage.getItem(CART_SESSION_KEY);
     if (!sessionId) {
-      const cookieMatch = document.cookie.match(/(?:^|;\s*)weavenest_cart_session=([^;]+)/);
-      sessionId = cookieMatch?.[1] ? decodeURIComponent(cookieMatch[1]) : '';
-    }
-    if (!sessionId) {
       sessionId =
         typeof crypto !== 'undefined' && crypto.randomUUID
           ? crypto.randomUUID()
           : `wn-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
     }
     window.localStorage.setItem(CART_SESSION_KEY, sessionId);
-    document.cookie = `weavenest_cart_session=${encodeURIComponent(sessionId)}; Path=/; SameSite=Lax; Max-Age=2592000`;
     return sessionId;
   } catch {
     return 'wn-guest-session';
@@ -30,6 +25,10 @@ export function getCartSessionId() {
 export function resolveMediaUrl(url) {
   if (!url || typeof url !== 'string') return '';
   const trimmed = url.trim();
+  const localUploadMatch = trimmed.match(/^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?(\/uploads\/.+)$/i);
+  if (localUploadMatch) {
+    return localUploadMatch[1];
+  }
   if (/^(https?:|data:|blob:)/i.test(trimmed)) return trimmed;
   if (trimmed.startsWith('/') && /^https?:\/\//i.test(API_BASE_URL)) {
     const origin = new URL(API_BASE_URL).origin;

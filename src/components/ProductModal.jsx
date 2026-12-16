@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { storeService } from '../services/storeService';
+import { storeService, getProductRoute } from '../services/storeService';
 import { toPriceNumber } from '../utils/pricing';
 import {
   CloseIcon,
@@ -9,12 +9,15 @@ import {
   ShieldCheckIcon,
   ReturnIcon,
   ArrowRightIcon,
+  ShareIcon,
+  WhatsAppIcon,
 } from './Icons';
 
 export function ProductDetailContent({
   product,
   relatedPool = [],
   wishlistIds,
+  whatsappNumber = '',
   onToggleWishlist,
   onAddToBag,
   onBuyNow,
@@ -28,6 +31,7 @@ export function ProductDetailContent({
   const [activeTab, setActiveTab] = useState('Description');
   const [pincode, setPincode] = useState('');
   const [pincodeResult, setPincodeResult] = useState(null);
+  const [shareCopied, setShareCopied] = useState(false);
   const [giftNote, setGiftNote] = useState('');
   const [reviews, setReviews] = useState([]);
   const [reviewsLoading, setReviewsLoading] = useState(false);
@@ -37,6 +41,7 @@ export function ProductDetailContent({
     setSelectedOption(product.options?.[0] || 'Standard');
     setActiveTab('Description');
     setPincodeResult(null);
+    setShareCopied(false);
     setGiftNote('');
 
     let mounted = true;
@@ -82,6 +87,39 @@ export function ProductDetailContent({
     e.preventDefault();
     setPincodeResult(storeService.checkPincodeDelivery(pincode));
   };
+
+  const productShareUrl =
+    typeof window !== 'undefined'
+      ? `${window.location.origin}${getProductRoute(product)}`
+      : getProductRoute(product);
+
+  const handleShareProduct = async () => {
+    try {
+      if (typeof navigator !== 'undefined' && navigator.share) {
+        await navigator.share({
+          title: product.title,
+          text: product.subtitle || product.description || product.title,
+          url: productShareUrl,
+        });
+        return;
+      }
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(productShareUrl);
+        setShareCopied(true);
+        setTimeout(() => setShareCopied(false), 2400);
+      }
+    } catch {
+      // Ignore user-cancelled share sheet
+    }
+  };
+
+  const whatsappText = encodeURIComponent(
+    `Hello The Weavenest, I would like to enquire about "${product.title}" (${productShareUrl}).`
+  );
+  const cleanWaDigits = String(whatsappNumber || '').replace(/\D/g, '');
+  const whatsappHref = cleanWaDigits
+    ? `https://wa.me/${cleanWaDigits}?text=${whatsappText}`
+    : `https://api.whatsapp.com/send?text=${whatsappText}`;
 
   const buildCartPayload = () => ({
     ...product,
@@ -193,7 +231,7 @@ export function ProductDetailContent({
             )}
           </div>
 
-          <h2 className="pdp-title">{product.title}</h2>
+          <h1 className="pdp-title">{product.title}</h1>
 
           <div className="pdp-price-rating-row">
             <div className="pdp-price-stack">
@@ -304,6 +342,26 @@ export function ProductDetailContent({
             <ArrowRightIcon size={15} />
           </button>
 
+          <div className="pdp-share-row">
+            <button
+              type="button"
+              className="pdp-secondary-action-btn"
+              onClick={handleShareProduct}
+            >
+              <ShareIcon size={14} />
+              <span>{shareCopied ? 'Link Copied!' : 'Share'}</span>
+            </button>
+            <a
+              href={whatsappHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="pdp-secondary-action-btn pdp-whatsapp-btn"
+            >
+              <WhatsAppIcon size={15} />
+              <span>WhatsApp Enquiry</span>
+            </a>
+          </div>
+
           {/* Pincode Checker */}
           <form className="pdp-pincode-box" onSubmit={handlePincodeCheck}>
             <input
@@ -312,7 +370,10 @@ export function ProductDetailContent({
               maxLength={6}
               placeholder="Enter pincode for delivery date"
               value={pincode}
-              onChange={(e) => setPincode(e.target.value.replace(/\D/g, ''))}
+              onChange={(e) => {
+                setPincode(e.target.value.replace(/\D/g, ''));
+                if (pincodeResult) setPincodeResult(null);
+              }}
             />
             <button type="submit">Check</button>
           </form>

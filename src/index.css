@@ -1164,7 +1164,7 @@ textarea:focus-visible {
 .site-footer {
   background-color: var(--bg-footer);
   color: var(--text-cream);
-  padding: 36px 0 22px;
+  padding: 36px 0 0;
 }
 
 .footer-top-grid {
@@ -1175,6 +1175,13 @@ textarea:focus-visible {
 }
 
 .footer-brand-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 18px;
+}
+
+.footer-brand-top {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -1282,12 +1289,15 @@ textarea:focus-visible {
 
 .footer-bottom-bar {
   border-top: 1px solid rgba(250, 244, 235, 0.14);
-  padding-top: 18px;
+  padding-top: 24px;
+  padding-bottom: 24px;
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
   gap: 14px;
-  font-size: 12px;
+  font-size: 13.5px;
+  line-height: 1.4;
   color: var(--text-cream-soft);
 }
 
@@ -4026,7 +4036,7 @@ textarea:focus-visible {
   }
 
   .footer-top-grid {
-    grid-template-columns: 1.55fr 1.65fr 1.35fr;
+    grid-template-columns: 1.55fr 1.55fr 0.9fr;
     gap: 36px;
     align-items: start;
     padding-bottom: 38px;
@@ -4037,7 +4047,7 @@ textarea:focus-visible {
     max-width: none;
   }
 
-  .footer-brand-col {
+  .footer-brand-top {
     flex-direction: row;
     align-items: center;
     gap: 22px;
@@ -4050,16 +4060,6 @@ textarea:focus-visible {
   .footer-brand-divider {
     width: 1px;
     height: 68px;
-  }
-
-  .footer-bottom-bar {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-  }
-
-  .footer-social-sep {
-    display: inline-block;
   }
 }
 
@@ -8716,5 +8716,242 @@ textarea:focus-visible {
 
   .auth-otp-grid {
     gap: 0.35rem;
+  }
+}
+
+
+/* Coupon Input & Applied Badge (BagDrawer, CartPage, CheckoutPage) */
+.coupon-inline-form {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.coupon-inline-form input {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid #d7c7b4;
+  border-radius: 3px;
+  background: #ffffff;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  color: var(--text-espresso);
+}
+
+.coupon-inline-form button {
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 3px;
+  background-color: var(--bg-footer);
+  color: var(--text-cream);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.coupon-inline-form button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.coupon-applied-pill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  margin-bottom: 10px;
+  border-radius: 4px;
+  background-color: #f3f9f4;
+  border: 1px solid #c5e1cb;
+  font-size: 12.5px;
+  color: #1f5e30;
+}
+
+.coupon-discount-row {
+  color: #1f7a3e;
+  font-weight: 500;
+}
+
+/* Checkout Terms Checkbox */
+.checkout-terms-check {
+  margin-bottom: 12px;
+  font-size: 13px;
+  color: var(--text-espresso);
+}
+
+.checkout-terms-check a {
+  color: var(--accent-maroon);
+  text-decoration: underline;
+}
+
+/* Product Detail Share & WhatsApp Enquiry */
+.pdp-share-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 0 12px;
+}
+
+.pdp-secondary-action-btn {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid #d7c7b4;
+  border-radius: 3px;
+  background-color: #fffaf3;
+  color: var(--text-espresso);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.pdp-secondary-action-btn:hover {
+  background-color: #f5ebdd;
+  border-color: #b89d80;
+}
+
+.pdp-whatsapp-btn {
+  color: #145c32;
+  border-color: #b7dec5;
+  background-color: #f3fbf6;
+}
+
+.pdp-whatsapp-btn:hover {
+  background-color: #e4f6eb;
+  border-color: #8cc9a3;
+}
+
+/* Contact Page Business Info Card */
+.contact-business-card {
+  margin-bottom: 18px;
+  padding: 14px 16px;
+  border-radius: 4px;
+  background-color: #fbf6ee;
+  border: 1px solid #e6d8c5;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--text-espresso);
+}
+
+.contact-business-card p {
+  margin: 4px 0 0;
+}
+
+.contact-business-card a {
+  color: var(--accent-maroon);
+  text-decoration: underline;
+}
+
+/* Cookie Consent Banner */
+.cookie-consent-banner {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 95;
+  background-color: var(--bg-footer);
+  color: var(--text-cream);
+  border-top: 1px solid rgba(250, 244, 235, 0.18);
+  padding: 12px 0;
+  box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.22);
+}
+
+.cookie-consent-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+}
+
+.cookie-consent-text {
+  margin: 0;
+  flex: 1 1 280px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-cream-soft);
+}
+
+.cookie-consent-text a {
+  color: var(--text-cream);
+  text-decoration: underline;
+}
+
+.cookie-consent-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.cookie-btn-secondary {
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 3px;
+  border: 1px solid rgba(250, 244, 235, 0.32);
+  color: var(--text-cream);
+  font-size: 12px;
+}
+
+.cookie-btn-accept {
+  height: 34px;
+  padding: 0 14px;
+  font-size: 12px;
+}
+
+/* Mobile Touch Targets (min 44x44px) & 360px/390px Overflow Safety */
+@media (max-width: 1023px) {
+  html,
+  body {
+    overflow-x: clip;
+    max-width: 100%;
+  }
+
+  .icon-action-btn,
+  .mobile-menu-trigger,
+  .hero-stage-arrow-btn,
+  .drawer-close-btn,
+  .modal-close-btn,
+  .cart-trash-btn,
+  .wishlist-heart-btn,
+  .footer-socials a {
+    min-width: 44px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .hero-dot {
+    position: relative;
+  }
+
+  .hero-dot::after {
+    content: "";
+    position: absolute;
+    inset: -18px -12px;
+  }
+
+  .footer-link-btn,
+  .nav-dropdown-item,
+  .mobile-nav-sublink,
+  .collection-chip,
+  .pdp-option-pill,
+  .cookie-btn-secondary,
+  .cookie-btn-accept,
+  .btn-primary-espresso,
+  .pdp-secondary-action-btn,
+  .pdp-buy-now-btn {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
   }
 }

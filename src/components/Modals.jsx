@@ -1,17 +1,23 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { CloseIcon, ArrowRightIcon } from './Icons';
-import { calculateCartTotals, toPriceNumber, toQuantityNumber } from '../utils/pricing';
+import { calculateCartTotals, toPriceNumber } from '../utils/pricing';
 
 export function BagDrawer({
   open,
   items,
   summary,
+  appliedCoupon,
+  onApplyCoupon,
+  onRemoveCoupon,
   onClose,
   onUpdateQty,
   onRemoveItem,
   onViewCart,
   onCheckout,
 }) {
+  const [couponInput, setCouponInput] = useState('');
+  const [couponError, setCouponError] = useState('');
+  const [couponBusy, setCouponBusy] = useState(false);
   useEffect(() => {
     if (!open) return undefined;
     const handleEsc = (e) => {
@@ -28,6 +34,25 @@ export function BagDrawer({
   if (!open) return null;
 
   const { subtotal, freeShippingRemaining, totalCount } = summary || calculateCartTotals(items);
+  const couponDiscount = Number(appliedCoupon?.discountAmount || 0);
+  const netSubtotal = Math.max(0, subtotal - couponDiscount);
+
+  const handleCouponSubmit = async (e) => {
+    e.preventDefault();
+    if (!onApplyCoupon) return;
+    setCouponError('');
+    setCouponBusy(true);
+    try {
+      const res = await onApplyCoupon(couponInput);
+      if (!res?.valid) {
+        setCouponError(res?.message || 'Invalid coupon code.');
+      } else {
+        setCouponInput('');
+      }
+    } finally {
+      setCouponBusy(false);
+    }
+  };
 
   return (
     <div
@@ -94,10 +119,58 @@ export function BagDrawer({
 
         {items.length > 0 && (
           <div className="drawer-footer">
+            {appliedCoupon ? (
+              <div className="coupon-applied-pill">
+                <span>
+                  Code <strong>{appliedCoupon.code}</strong> (&minus;&#8377;
+                  {couponDiscount.toLocaleString('en-IN')})
+                </span>
+                <button
+                  type="button"
+                  className="btn-link-underline"
+                  onClick={() => {
+                    setCouponError('');
+                    onRemoveCoupon?.();
+                  }}
+                >
+                  Remove
+                </button>
+              </div>
+            ) : (
+              <form className="coupon-inline-form" onSubmit={handleCouponSubmit}>
+                <input
+                  type="text"
+                  placeholder="Coupon code (e.g. WELCOME10)"
+                  value={couponInput}
+                  onChange={(e) => {
+                    setCouponInput(e.target.value.toUpperCase());
+                    if (couponError) setCouponError('');
+                  }}
+                  aria-label="Coupon code"
+                />
+                <button type="submit" disabled={couponBusy}>
+                  {couponBusy ? '...' : 'Apply'}
+                </button>
+              </form>
+            )}
+            {couponError && <p className="form-error-msg">{couponError}</p>}
+
             <div className="drawer-subtotal-row">
               <span>Subtotal</span>
               <strong>&#8377;{subtotal.toLocaleString('en-IN')}</strong>
             </div>
+            {couponDiscount > 0 && (
+              <div className="drawer-subtotal-row coupon-discount-row">
+                <span>Coupon ({appliedCoupon.code})</span>
+                <strong>&minus;&#8377;{couponDiscount.toLocaleString('en-IN')}</strong>
+              </div>
+            )}
+            {couponDiscount > 0 && (
+              <div className="drawer-subtotal-row">
+                <span>Estimated Total</span>
+                <strong>&#8377;{netSubtotal.toLocaleString('en-IN')}</strong>
+              </div>
+            )}
             <button
               type="button"
               className="btn-primary-espresso drawer-checkout-btn"

@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { getProductRoute, isAdminUser } from '../services/storeService';
+import { matchesProductSearch } from '../utils/productSearch';
 import weavenestLogo from '../assets/weavenest-logo.png';
 import {
   SearchIcon,
@@ -108,6 +109,16 @@ export default function Header({
     onNavigate(route);
   };
 
+  const buildFilterHref = (filterObj) => {
+    if (!filterObj) return '/collections';
+    const params = new URLSearchParams();
+    if (filterObj.category && filterObj.category !== 'All') params.set('category', filterObj.category);
+    if (filterObj.occasion) params.set('occasion', filterObj.occasion);
+    if (filterObj.fabric) params.set('fabric', filterObj.fabric);
+    const qs = params.toString();
+    return qs ? `/collections?${qs}` : '/collections';
+  };
+
   const handleNavItemClick = (link) => {
     if (link.type === 'route' && link.route) {
       handleRouteNav(link.route);
@@ -123,14 +134,10 @@ export default function Header({
   };
 
   const searchSuggestions = useMemo(() => {
-    const q = localQuery.trim().toLowerCase();
+    const q = localQuery.trim();
     if (q.length < 2) return [];
     return (products || [])
-      .filter((p) =>
-        `${p.title} ${p.subtitle} ${p.fabric} ${p.category} ${p.color} ${p.sku || ''}`
-          .toLowerCase()
-          .includes(q)
-      )
+      .filter((p) => matchesProductSearch(p, q))
       .slice(0, 5);
   }, [localQuery, products]);
 
@@ -231,16 +238,19 @@ export default function Header({
                 {isOpen && (
                   <div className="nav-dropdown-panel" role="menu">
                     {(dropdown.items || []).map((item) => (
-                      <button
+                      <a
                         key={item.label}
-                        type="button"
+                        href={buildFilterHref(item.filter)}
                         role="menuitem"
                         className="nav-dropdown-item"
-                        onClick={() => handleCollectionNav(item.filter)}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          handleCollectionNav(item.filter);
+                        }}
                       >
                         <span>{item.label}</span>
                         {item.tag && <span className="nav-dropdown-tag">{item.tag}</span>}
-                      </button>
+                      </a>
                     ))}
                   </div>
                 )}
@@ -253,16 +263,21 @@ export default function Header({
               link.type === 'route'
                 ? currentRoute === link.route
                 : link.label === 'Festive Edit' && currentRoute === '/collections';
+            const linkHref =
+              link.type === 'route' && link.route ? link.route : buildFilterHref(link.filter);
             return (
               <React.Fragment key={link.label}>
                 {link.showDividerBefore && <span className="nav-divider" aria-hidden="true" />}
-                <button
-                  type="button"
+                <a
+                  href={linkHref}
                   className={`nav-link ${isCurrent ? 'is-current' : ''}`}
-                  onClick={() => handleNavItemClick(link)}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    handleNavItemClick(link);
+                  }}
                 >
                   {link.label}
-                </button>
+                </a>
               </React.Fragment>
             );
           })}
@@ -270,13 +285,16 @@ export default function Header({
           {isAdminUser(currentUser) && (
             <>
               <span className="nav-divider" aria-hidden="true" />
-              <button
-                type="button"
+              <a
+                href="/admin"
                 className={`nav-link ${currentRoute === '/admin' ? 'is-current' : ''}`}
-                onClick={() => handleRouteNav('/admin')}
+                onClick={(e) => {
+                  e.preventDefault();
+                  handleRouteNav('/admin');
+                }}
               >
                 Admin
-              </button>
+              </a>
             </>
           )}
         </nav>

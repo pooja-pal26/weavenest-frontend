@@ -5,12 +5,11 @@ export default function OccasionSection({ occasions = [], onSelectOccasion }) {
   return (
     <section className="occasion-section" id="occasions" aria-labelledby="occasion-heading">
       <div className="container">
-        <div className="section-heading-centered">
-          <span className="heading-rule" aria-hidden="true" />
+        <div className="section-heading-split">
           <h2 id="occasion-heading" className="section-title-serif">
             Curated for Every Occasion
           </h2>
-          <span className="heading-rule" aria-hidden="true" />
+          <span className="heading-rule-flex" aria-hidden="true" />
         </div>
 
         <div className="occasion-grid">
@@ -33,6 +32,7 @@ export default function OccasionSection({ occasions = [], onSelectOccasion }) {
                 alt={occasion.altText || occasion.title}
                 className="occasion-card-img"
                 loading="lazy"
+                decoding="async"
               />
               <div className="occasion-card-scrim" aria-hidden="true" />
               <div className="occasion-card-label">

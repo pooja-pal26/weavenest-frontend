@@ -1,12 +1,18 @@
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useRef, lazy, Suspense } from 'react';
 import {
   BRAND_ASSETS,
   COLOR_SWATCHES,
 } from '../data/catalog';
 import { ProductDetailContent } from './ProductModal';
-import LocationMapPicker from './LocationMapPicker';
-import { storeService } from '../services/storeService';
+const LocationMapPicker = lazy(() => import('./LocationMapPicker'));
+import { storeService, getProductRoute } from '../services/storeService';
 import { calculateCartTotals, toPriceNumber, toQuantityNumber } from '../utils/pricing';
+import { matchesProductSearch } from '../utils/productSearch';
+import {
+  validateFullName,
+  validateIndianMobile,
+  validateEmail,
+} from '../utils/formValidation';
 import {
   HeartIcon,
   ArrowRightIcon,
@@ -83,6 +89,55 @@ function matchesCustomCategory(product, selectedCategory) {
   return false;
 }
 
+function readCollectionFiltersFromSearch(collectionConfig) {
+  const params =
+    typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.search)
+      : new URLSearchParams();
+  const hasUrlFilters =
+    params.has('category') ||
+    params.has('occasion') ||
+    params.has('fabric') ||
+    params.has('color') ||
+    params.has('price') ||
+    params.has('rating') ||
+    params.has('sort') ||
+    params.has('page');
+
+  if (!hasUrlFilters) {
+    return {
+      category: collectionConfig?.category || 'All',
+      price: 'all',
+      fabrics: collectionConfig?.fabric ? [collectionConfig.fabric] : [],
+      color: '',
+      occasion: collectionConfig?.occasion || '',
+      minRating: 0,
+      sortBy: 'featured',
+      page: 1,
+    };
+  }
+
+  const rawFabrics = params.get('fabric') || '';
+  const parsedPage = parseInt(params.get('page') || '1', 10);
+  const parsedRating = Number(params.get('rating') || 0);
+
+  return {
+    category: params.get('category') || 'All',
+    price: params.get('price') || 'all',
+    fabrics: rawFabrics
+      ? rawFabrics
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : [],
+    color: params.get('color') || '',
+    occasion: params.get('occasion') || '',
+    minRating: Number.isFinite(parsedRating) ? parsedRating : 0,
+    sortBy: params.get('sort') || 'featured',
+    page: Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : 1,
+  };
+}
+
 export function CollectionPage({
   products = [],
   collectionConfig,
@@ -93,103 +148,176 @@ export function CollectionPage({
   onAddToBag,
   onClearSearch,
 }) {
-  const [selectedCategory, setSelectedCategory] = useState(
-    collectionConfig?.category || 'All'
+  const initialFilters = useMemo(
+    () => readCollectionFiltersFromSearch(collectionConfig),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
   );
-  const [selectedPrice, setSelectedPrice] = useState('all');
-  const [selectedFabrics, setSelectedFabrics] = useState(
-    collectionConfig?.fabric ? [collectionConfig.fabric] : []
-  );
-  const [selectedColor, setSelectedColor] = useState('');
-  const [selectedOccasion, setSelectedOccasion] = useState(
-    collectionConfig?.occasion || ''
-  );
-  const [selectedMinRating, setSelectedMinRating] = useState(0);
-  const [sortBy, setSortBy] = useState('featured');
-  const [currentPage, setCurrentPage] = useState(1);
+  const [selectedCategory, setSelectedCategory] = useState(initialFilters.category);
+  const [selectedPrice, setSelectedPrice] = useState(initialFilters.price);
+  const [selectedFabrics, setSelectedFabrics] = useState(initialFilters.fabrics);
+  const [selectedColor, setSelectedColor] = useState(initialFilters.color);
+  const [selectedOccasion, setSelectedOccasion] = useState(initialFilters.occasion);
+  const [selectedMinRating, setSelectedMinRating] = useState(initialFilters.minRating);
+  const [sortBy, setSortBy] = useState(initialFilters.sortBy);
+  const [currentPage, setCurrentPage] = useState(initialFilters.page);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const isPopStateSyncRef = useRef(false);
 
   useEffect(() => {
-    setSelectedCategory(collectionConfig?.category || 'All');
-    setSelectedFabrics(collectionConfig?.fabric ? [collectionConfig.fabric] : []);
-    setSelectedOccasion(collectionConfig?.occasion || '');
-    setSelectedPrice('all');
-    setSelectedColor('');
-    setSelectedMinRating(0);
-    setCurrentPage(1);
+    const onPopState = () => {
+      if (window.location.pathname !== '/collections') return;
+      isPopStateSyncRef.current = true;
+      const next = readCollectionFiltersFromSearch(collectionConfig);
+      setSelectedCategory(next.category);
+      setSelectedPrice(next.price);
+      setSelectedFabrics(next.fabrics);
+      setSelectedColor(next.color);
+      setSelectedOccasion(next.occasion);
+      setSelectedMinRating(next.minRating);
+      setSortBy(next.sortBy);
+      setCurrentPage(next.page);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
   }, [collectionConfig]);
+
+  useEffect(() => {
+    if (isPopStateSyncRef.current) {
+      isPopStateSyncRef.current = false;
+      return;
+    }
+    const next = readCollectionFiltersFromSearch(collectionConfig);
+    setSelectedCategory(next.category);
+    setSelectedFabrics(next.fabrics);
+    setSelectedOccasion(next.occasion);
+    setSelectedPrice(next.price);
+    setSelectedColor(next.color);
+    setSelectedMinRating(next.minRating);
+    setSortBy(next.sortBy);
+    setCurrentPage(next.page);
+  }, [collectionConfig]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || window.location.pathname !== '/collections') return;
+    if (isPopStateSyncRef.current) {
+      isPopStateSyncRef.current = false;
+      return;
+    }
+    const params = new URLSearchParams();
+    if (searchQuery && searchQuery.trim()) params.set('q', searchQuery.trim());
+    if (selectedCategory && selectedCategory !== 'All') params.set('category', selectedCategory);
+    if (selectedOccasion) params.set('occasion', selectedOccasion);
+    if (selectedFabrics.length > 0) params.set('fabric', selectedFabrics.join(','));
+    if (selectedColor) params.set('color', selectedColor);
+    if (selectedPrice && selectedPrice !== 'all') params.set('price', selectedPrice);
+    if (selectedMinRating > 0) params.set('rating', String(selectedMinRating));
+    if (sortBy && sortBy !== 'featured') params.set('sort', sortBy);
+    if (currentPage > 1) params.set('page', String(currentPage));
+
+    const qs = params.toString();
+    const targetUrl = qs ? `/collections?${qs}` : '/collections';
+    const currentUrl = `${window.location.pathname}${window.location.search}`;
+    if (currentUrl !== targetUrl) {
+      window.history.pushState(null, '', targetUrl);
+    }
+  }, [
+    searchQuery,
+    selectedCategory,
+    selectedOccasion,
+    selectedFabrics,
+    selectedColor,
+    selectedPrice,
+    selectedMinRating,
+    sortBy,
+    currentPage,
+  ]);
 
   const occasionPresetKey = getOccasionPresetKey(collectionConfig);
 
-  const categoryCounts = useMemo(() => {
-    const counts = { All: products.length };
-    products.forEach((p) => {
-      counts[p.collectionGroup] = (counts[p.collectionGroup] || 0) + 1;
-      counts[p.category] = (counts[p.category] || 0) + 1;
-    });
-    return counts;
-  }, [products]);
-
-  const categoryOptions = useMemo(() => {
-    const presetList = occasionPresetKey ? OCCASION_CATEGORY_PRESETS[occasionPresetKey] : null;
-    if (presetList) {
-      const scoped = selectedOccasion
-        ? products.filter((p) => p.occasions.includes(selectedOccasion))
-        : products;
-      return [
-        { label: 'All Pieces', value: 'All', count: scoped.length },
-        ...presetList.map((item) => ({
-          ...item,
-          count: scoped.filter((p) => matchesCustomCategory(p, item.value)).length,
-        })),
-      ];
-    }
-    return [
-      { label: 'All Pieces', value: 'All', count: categoryCounts.All || 0 },
-      { label: 'Sarees', value: 'Sarees', count: categoryCounts.Sarees || 0 },
-      { label: 'Silk Sarees', value: 'Silk Sarees', count: categoryCounts['Silk Sarees'] || 0 },
-      { label: 'Suits & Sets', value: 'Suits & Sets', count: categoryCounts['Suits & Sets'] || 0 },
-      { label: 'Cotton', value: 'Cotton', count: categoryCounts.Cotton || 0 },
-    ];
-  }, [occasionPresetKey, products, selectedOccasion, categoryCounts]);
-
-  const filteredProducts = useMemo(() => {
-    const q = (searchQuery || '').trim().toLowerCase();
-
-    const list = products.filter((p) => {
-      if (q) {
-        const hay = `${p.title} ${p.subtitle} ${p.fabric} ${p.category} ${p.color} ${p.weave || ''} ${p.sku || ''}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-
-      if (selectedCategory && selectedCategory !== 'All') {
-        if (occasionPresetKey) {
-          if (!matchesCustomCategory(p, selectedCategory)) {
-            return false;
-          }
-        } else if (p.category !== selectedCategory && p.collectionGroup !== selectedCategory) {
-          return false;
-        }
-      }
-
-      if (selectedOccasion && !p.occasions.includes(selectedOccasion)) {
+  const baseFilteredProducts = useMemo(() => {
+    return products.filter((p) => {
+      if (searchQuery && !matchesProductSearch(p, searchQuery)) {
         return false;
       }
-
+      if (selectedOccasion && !(p.occasions || []).includes(selectedOccasion)) {
+        return false;
+      }
       if (selectedFabrics.length > 0 && !selectedFabrics.includes(p.fabric)) {
         return false;
       }
-
       if (selectedColor && p.color !== selectedColor) {
         return false;
       }
-
       if (selectedPrice === '0-2000' && p.price > 2000) return false;
       if (selectedPrice === '2000-4000' && (p.price < 2000 || p.price > 4000)) return false;
       if (selectedPrice === '4000-45000' && (p.price < 4000 || p.price >= 45000)) return false;
       if (selectedPrice === '45000-58000' && (p.price < 45000 || p.price > 58000)) return false;
       if (selectedMinRating > 0 && Number(p.rating || 0) < selectedMinRating) return false;
+      return true;
+    });
+  }, [
+    products,
+    searchQuery,
+    selectedOccasion,
+    selectedFabrics,
+    selectedColor,
+    selectedPrice,
+    selectedMinRating,
+  ]);
 
+  const matchesStandardCategory = (p, cat) => {
+    if (cat === 'All') return true;
+    if (cat === 'Cotton') {
+      return p.category === 'Cotton' || p.collectionGroup === 'Cotton' || p.fabric === 'Cotton';
+    }
+    return p.category === cat || p.collectionGroup === cat;
+  };
+
+  const categoryOptions = useMemo(() => {
+    const presetList = occasionPresetKey ? OCCASION_CATEGORY_PRESETS[occasionPresetKey] : null;
+    if (presetList) {
+      return [
+        { label: 'All Pieces', value: 'All', count: baseFilteredProducts.length },
+        ...presetList.map((item) => ({
+          ...item,
+          count: baseFilteredProducts.filter((p) => matchesCustomCategory(p, item.value)).length,
+        })),
+      ];
+    }
+    return [
+      { label: 'All Pieces', value: 'All', count: baseFilteredProducts.length },
+      {
+        label: 'Sarees',
+        value: 'Sarees',
+        count: baseFilteredProducts.filter((p) => matchesStandardCategory(p, 'Sarees')).length,
+      },
+      {
+        label: 'Silk Sarees',
+        value: 'Silk Sarees',
+        count: baseFilteredProducts.filter((p) => matchesStandardCategory(p, 'Silk Sarees')).length,
+      },
+      {
+        label: 'Suits & Sets',
+        value: 'Suits & Sets',
+        count: baseFilteredProducts.filter((p) => matchesStandardCategory(p, 'Suits & Sets')).length,
+      },
+      {
+        label: 'Cotton',
+        value: 'Cotton',
+        count: baseFilteredProducts.filter((p) => matchesStandardCategory(p, 'Cotton')).length,
+      },
+    ];
+  }, [occasionPresetKey, baseFilteredProducts]);
+
+  const filteredProducts = useMemo(() => {
+    const list = baseFilteredProducts.filter((p) => {
+      if (selectedCategory && selectedCategory !== 'All') {
+        if (occasionPresetKey) {
+          return matchesCustomCategory(p, selectedCategory);
+        }
+        return matchesStandardCategory(p, selectedCategory);
+      }
       return true;
     });
 
@@ -206,18 +334,7 @@ export function CollectionPage({
       return [...list].sort((a, b) => Number(b.discountPercent || 0) - Number(a.discountPercent || 0));
     }
     return [...list].sort((a, b) => a.featuredOrder - b.featuredOrder);
-  }, [
-    products,
-    searchQuery,
-    selectedCategory,
-    selectedOccasion,
-    occasionPresetKey,
-    selectedFabrics,
-    selectedColor,
-    selectedPrice,
-    selectedMinRating,
-    sortBy,
-  ]);
+  }, [baseFilteredProducts, selectedCategory, occasionPresetKey, sortBy]);
 
   const totalPages = Math.max(1, Math.ceil(filteredProducts.length / ITEMS_PER_PAGE));
   const safePage = Math.min(currentPage, totalPages);
@@ -488,10 +605,13 @@ export function CollectionPage({
                 return (
                   <article key={product.id} className="product-card">
                     <div className="product-media-box">
-                      <button
-                        type="button"
+                      <a
+                        href={getProductRoute(product)}
                         className="product-image-trigger"
-                        onClick={() => onOpenProduct(product)}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          onOpenProduct(product);
+                        }}
                         aria-label={`View ${product.title}`}
                       >
                         <img
@@ -500,7 +620,7 @@ export function CollectionPage({
                           className="product-card-img"
                           loading="lazy"
                         />
-                      </button>
+                      </a>
 
                       <button
                         type="button"
@@ -632,6 +752,7 @@ export function ProductDetailPage({
   product,
   allProducts = [],
   wishlistIds,
+  whatsappNumber = '',
   onToggleWishlist,
   onAddToBag,
   onBuyNow,
@@ -644,6 +765,7 @@ export function ProductDetailPage({
           product={product}
           relatedPool={allProducts}
           wishlistIds={wishlistIds}
+          whatsappNumber={whatsappNumber}
           onToggleWishlist={onToggleWishlist}
           onAddToBag={onAddToBag}
           onBuyNow={onBuyNow}
@@ -657,16 +779,43 @@ export function ProductDetailPage({
 export function CartPage({
   items,
   summary,
+  appliedCoupon,
+  onApplyCoupon,
+  onRemoveCoupon,
   onUpdateQty,
   onRemoveItem,
   onClearAll,
   onProceedCheckout,
   onContinueShopping,
 }) {
+  const [couponInput, setCouponInput] = useState('');
+  const [couponError, setCouponError] = useState('');
+  const [couponBusy, setCouponBusy] = useState(false);
+
   const computed = summary || calculateCartTotals(items);
   const { subtotal, shipping, total, totalCount } = computed;
   const totalMrp = computed.totalMrp ?? subtotal;
   const totalDiscount = computed.totalDiscount ?? 0;
+  const couponDiscount = Number(appliedCoupon?.discountAmount || 0);
+  const finalTotal = Math.max(0, total - couponDiscount);
+  const combinedSavings = totalDiscount + couponDiscount;
+
+  const handleCouponSubmit = async (e) => {
+    e.preventDefault();
+    if (!onApplyCoupon) return;
+    setCouponError('');
+    setCouponBusy(true);
+    try {
+      const res = await onApplyCoupon(couponInput);
+      if (!res?.valid) {
+        setCouponError(res?.message || 'Invalid coupon code.');
+      } else {
+        setCouponInput('');
+      }
+    } finally {
+      setCouponBusy(false);
+    }
+  };
 
   return (
     <div className="page-view cart-page-shell">
@@ -771,13 +920,54 @@ export function CartPage({
                 <span>Delivery</span>
                 <span>{shipping === 0 ? 'Free' : `₹${shipping}`}</span>
               </div>
+              {appliedCoupon ? (
+                <div className="coupon-applied-pill">
+                  <span>
+                    Coupon <strong>{appliedCoupon.code}</strong> (&minus;&#8377;
+                    {couponDiscount.toLocaleString('en-IN')})
+                  </span>
+                  <button
+                    type="button"
+                    className="btn-link-underline"
+                    onClick={() => {
+                      setCouponError('');
+                      onRemoveCoupon?.();
+                    }}
+                  >
+                    Remove
+                  </button>
+                </div>
+              ) : (
+                <form className="coupon-inline-form" onSubmit={handleCouponSubmit}>
+                  <input
+                    type="text"
+                    placeholder="Coupon code (e.g. WELCOME10)"
+                    value={couponInput}
+                    onChange={(e) => {
+                      setCouponInput(e.target.value.toUpperCase());
+                      if (couponError) setCouponError('');
+                    }}
+                    aria-label="Coupon code"
+                  />
+                  <button type="submit" disabled={couponBusy}>
+                    {couponBusy ? '...' : 'Apply'}
+                  </button>
+                </form>
+              )}
+              {couponError && <p className="form-error-msg">{couponError}</p>}
+              {couponDiscount > 0 && (
+                <div className="summary-row coupon-discount-row">
+                  <span>Coupon Discount ({appliedCoupon.code})</span>
+                  <span>&minus;&#8377;{couponDiscount.toLocaleString('en-IN')}</span>
+                </div>
+              )}
               <div className="summary-row summary-total-row">
                 <span>Total Amount</span>
-                <strong>&#8377;{total.toLocaleString('en-IN')}</strong>
+                <strong>&#8377;{finalTotal.toLocaleString('en-IN')}</strong>
               </div>
-              {totalDiscount > 0 && (
+              {combinedSavings > 0 && (
                 <p className="cart-savings-banner">
-                  You save &#8377;{totalDiscount.toLocaleString('en-IN')} on this order
+                  You save &#8377;{combinedSavings.toLocaleString('en-IN')} on this order
                 </p>
               )}
 
@@ -808,6 +998,9 @@ export function CartPage({
 export function CheckoutPage({
   items,
   summary,
+  appliedCoupon = null,
+  onApplyCoupon,
+  onRemoveCoupon,
   addresses = [],
   currentUser = null,
   onLoadBootstrap,
@@ -825,9 +1018,15 @@ export function CheckoutPage({
   onResetPassword,
   onUpdatePassword,
   onRequireLogin,
+  onNavigate,
   onBackToShop,
   onTrackOrder,
 }) {
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [termsError, setTermsError] = useState('');
+  const [couponInput, setCouponInput] = useState('');
+  const [couponError, setCouponError] = useState('');
+  const [couponBusy, setCouponBusy] = useState(false);
   const [checkoutConfig, setCheckoutConfig] = useState(null);
   const [countries, setCountries] = useState([]);
   const [shippingStates, setShippingStates] = useState([]);
@@ -862,6 +1061,8 @@ export function CheckoutPage({
   const [showRegConfirmPass, setShowRegConfirmPass] = useState(false);
   const [inlineAuthBusy, setInlineAuthBusy] = useState(false);
   const [inlineAuthError, setInlineAuthError] = useState('');
+  const [regFieldErrors, setRegFieldErrors] = useState({});
+  const [loginFieldErrors, setLoginFieldErrors] = useState({});
   const [pendingInlineUser, setPendingInlineUser] = useState(null);
   const [inlineOtp, setInlineOtp] = useState('');
   const [inlineDevCode, setInlineDevCode] = useState('');
@@ -1415,21 +1616,29 @@ export function CheckoutPage({
     await onDeleteAddress?.(addressId);
   };
 
+  const validateRegField = (field, value) => {
+    let msg = '';
+    if (field === 'name') msg = validateFullName(value);
+    else if (field === 'phone') msg = validateIndianMobile(value, { required: true });
+    else if (field === 'email') msg = validateEmail(value);
+    setRegFieldErrors((prev) => ({ ...prev, [field]: msg }));
+    return msg;
+  };
+
   // Inline Registration / Login / Email Verification / Confirm Password Handlers in Step 1
   const handleInlineRegisterSubmit = async (e) => {
     e.preventDefault();
     const cleanEmail = regForm.email.trim();
-    if (!regForm.name.trim()) {
-      setInlineAuthError('Please enter your full name.');
-      return;
-    }
-    const phoneDigits = regForm.phone.replace(/\D/g, '');
-    if (regForm.phone.trim() && phoneDigits.length < 10) {
-      setInlineAuthError('Please enter a valid 10-digit mobile number.');
-      return;
-    }
-    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      setInlineAuthError('Please enter a valid email address.');
+    const nameErr = validateFullName(regForm.name);
+    const phoneErr = validateIndianMobile(regForm.phone, { required: true });
+    const emailErr = validateEmail(cleanEmail);
+    setRegFieldErrors({
+      name: nameErr,
+      phone: phoneErr,
+      email: emailErr,
+    });
+    if (nameErr || phoneErr || emailErr) {
+      setInlineAuthError('');
       return;
     }
     if (regForm.password.length < 6) {
@@ -1513,8 +1722,14 @@ export function CheckoutPage({
 
   const handleInlineLoginSubmit = async (e) => {
     e.preventDefault();
-    if (!loginForm.email.trim() || !loginForm.password) {
-      setInlineAuthError('Please enter your email and password.');
+    const emailErr = validateEmail(loginForm.email);
+    setLoginFieldErrors({ email: emailErr });
+    if (emailErr) {
+      setInlineAuthError('');
+      return;
+    }
+    if (!loginForm.password) {
+      setInlineAuthError('Please enter your password.');
       return;
     }
     setInlineAuthError('');
@@ -1740,7 +1955,17 @@ export function CheckoutPage({
       return;
     }
 
+    if (!acceptedTerms) {
+      const msg = 'Please accept the Terms & Conditions and Privacy Policy to continue.';
+      setTermsError(msg);
+      setSubmitError(msg);
+      return;
+    }
+    setTermsError('');
+
     const isCodPayment = /cod|cash\s*on\s*delivery/i.test(String(paymentMethod || ''));
+    const activeCouponCode = appliedCoupon?.code || '';
+    const activeDiscountAmount = Number(appliedCoupon?.discountAmount || 0);
 
     setIsSubmitting(true);
     setSubmitStatusLabel(isCodPayment ? 'Placing Order...' : 'Initializing Razorpay...');
@@ -1751,12 +1976,16 @@ export function CheckoutPage({
           address: orderAddress,
           billingAddress: resolvedBilling,
           paymentMethod,
+          couponCode: activeCouponCode,
+          discountAmount: activeDiscountAmount,
         });
         setPlacedOrder(order);
       } else {
         const rzpOrder = await storeService.createRazorpayOrder({
           items,
           paymentMethod,
+          couponCode: activeCouponCode,
+          discountAmount: activeDiscountAmount,
         });
 
         setSubmitStatusLabel('Awaiting Payment in Razorpay...');
@@ -1800,6 +2029,8 @@ export function CheckoutPage({
           address: orderAddress,
           billingAddress: resolvedBilling,
           paymentMethod,
+          couponCode: activeCouponCode,
+          discountAmount: activeDiscountAmount,
         });
         setPlacedOrder(verifiedOrder);
       }
@@ -2118,10 +2349,26 @@ export function CheckoutPage({
                             <input
                               id="chk-login-email"
                               type="email"
+                              autoComplete="email"
                               placeholder="you@example.com"
                               value={loginForm.email}
-                              onChange={(e) => setLoginForm({ ...loginForm, email: e.target.value })}
+                              aria-invalid={Boolean(loginFieldErrors.email)}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setLoginForm({ ...loginForm, email: val });
+                                if (loginFieldErrors.email) {
+                                  setLoginFieldErrors({ email: validateEmail(val) });
+                                }
+                              }}
+                              onBlur={(e) =>
+                                setLoginFieldErrors({ email: validateEmail(e.target.value) })
+                              }
                             />
+                            {loginFieldErrors.email && (
+                              <p className="form-error-msg" role="alert">
+                                {loginFieldErrors.email}
+                              </p>
+                            )}
                           </div>
                           <div className="address-field">
                             <label htmlFor="chk-login-pass">Password *</label>
@@ -2129,6 +2376,7 @@ export function CheckoutPage({
                               <input
                                 id="chk-login-pass"
                                 type={showLoginPass ? 'text' : 'password'}
+                                autoComplete="current-password"
                                 placeholder="Enter your password"
                                 value={loginForm.password}
                                 onChange={(e) =>
@@ -2230,31 +2478,68 @@ export function CheckoutPage({
                           <input
                             id="chk-reg-name"
                             type="text"
+                            autoComplete="name"
                             placeholder="First and last name"
                             value={regForm.name}
-                            onChange={(e) => setRegForm({ ...regForm, name: e.target.value })}
+                            aria-invalid={Boolean(regFieldErrors.name)}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setRegForm({ ...regForm, name: val });
+                              if (regFieldErrors.name) validateRegField('name', val);
+                            }}
+                            onBlur={(e) => validateRegField('name', e.target.value)}
                           />
+                          {regFieldErrors.name && (
+                            <p className="form-error-msg" role="alert">
+                              {regFieldErrors.name}
+                            </p>
+                          )}
                         </div>
                         <div className="address-field">
                           <label htmlFor="chk-reg-phone">Mobile Number *</label>
                           <input
                             id="chk-reg-phone"
                             type="tel"
+                            inputMode="numeric"
+                            autoComplete="tel"
                             maxLength={15}
                             placeholder="10-digit mobile number"
                             value={regForm.phone}
-                            onChange={(e) => setRegForm({ ...regForm, phone: e.target.value })}
+                            aria-invalid={Boolean(regFieldErrors.phone)}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setRegForm({ ...regForm, phone: val });
+                              if (regFieldErrors.phone) validateRegField('phone', val);
+                            }}
+                            onBlur={(e) => validateRegField('phone', e.target.value)}
                           />
+                          {regFieldErrors.phone && (
+                            <p className="form-error-msg" role="alert">
+                              {regFieldErrors.phone}
+                            </p>
+                          )}
                         </div>
                         <div className="address-field full-span">
                           <label htmlFor="chk-reg-email">Email Address *</label>
                           <input
                             id="chk-reg-email"
                             type="email"
+                            autoComplete="email"
                             placeholder="you@example.com"
                             value={regForm.email}
-                            onChange={(e) => setRegForm({ ...regForm, email: e.target.value })}
+                            aria-invalid={Boolean(regFieldErrors.email)}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setRegForm({ ...regForm, email: val });
+                              if (regFieldErrors.email) validateRegField('email', val);
+                            }}
+                            onBlur={(e) => validateRegField('email', e.target.value)}
                           />
+                          {regFieldErrors.email && (
+                            <p className="form-error-msg" role="alert">
+                              {regFieldErrors.email}
+                            </p>
+                          )}
                         </div>
                         <div className="address-field">
                           <label htmlFor="chk-reg-pass">Password *</label>
@@ -2262,6 +2547,7 @@ export function CheckoutPage({
                             <input
                               id="chk-reg-pass"
                               type={showRegPass ? 'text' : 'password'}
+                              autoComplete="new-password"
                               placeholder="Minimum 6 characters"
                               value={regForm.password}
                               onChange={(e) =>
@@ -2283,6 +2569,7 @@ export function CheckoutPage({
                             <input
                               id="chk-reg-cpass"
                               type={showRegConfirmPass ? 'text' : 'password'}
+                              autoComplete="new-password"
                               placeholder="Re-enter password"
                               value={regForm.confirmPassword}
                               onChange={(e) =>
@@ -2528,12 +2815,14 @@ export function CheckoutPage({
                       </div>
 
                       {showMapPicker && (
-                        <LocationMapPicker
-                          latitude={newAddr.latitude}
-                          longitude={newAddr.longitude}
-                          formattedLocation={newAddr.formattedLocation}
-                          onLocationResolved={handleMapLocationResolved}
-                        />
+                        <Suspense fallback={<p>Loading map...</p>}>
+                          <LocationMapPicker
+                            latitude={newAddr.latitude}
+                            longitude={newAddr.longitude}
+                            formattedLocation={newAddr.formattedLocation}
+                            onLocationResolved={handleMapLocationResolved}
+                          />
+                        </Suspense>
                       )}
 
                       <div className="address-form-grid">
@@ -3043,6 +3332,45 @@ export function CheckoutPage({
               )}
             </section>
 
+            <label className="billing-same-toggle checkout-terms-check">
+              <input
+                type="checkbox"
+                checked={acceptedTerms}
+                onChange={(e) => {
+                  setAcceptedTerms(e.target.checked);
+                  if (e.target.checked) setTermsError('');
+                }}
+              />
+              <span>
+                I agree to the{' '}
+                <a
+                  href="/terms"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate?.('/terms');
+                  }}
+                >
+                  Terms &amp; Conditions
+                </a>{' '}
+                and{' '}
+                <a
+                  href="/privacy-policy"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate?.('/privacy-policy');
+                  }}
+                >
+                  Privacy Policy
+                </a>
+                .
+              </span>
+            </label>
+            {termsError && (
+              <p className="form-error-msg" role="alert">
+                {termsError}
+              </p>
+            )}
+
             {submitError && <p className="form-error-msg">{submitError}</p>}
 
             <button
@@ -3058,7 +3386,7 @@ export function CheckoutPage({
                   ? submitStatusLabel || 'Processing...'
                   : /cod|cash\s*on\s*delivery/i.test(String(paymentMethod || ''))
                   ? 'Place Order (Cash on Delivery)'
-                  : `Pay ${currency}${toPriceNumber(total).toLocaleString('en-IN')} via Razorpay`}
+                  : `Pay ${currency}${Math.max(0, toPriceNumber(total) - Number(appliedCoupon?.discountAmount || 0)).toLocaleString('en-IN')} via Razorpay`}
               </span>
               <ArrowRightIcon size={15} />
             </button>
@@ -3115,11 +3443,76 @@ export function CheckoutPage({
                   {toPriceNumber(freeThreshold).toLocaleString('en-IN')}).
                 </p>
               )}
+              {appliedCoupon ? (
+                <div className="coupon-applied-pill">
+                  <span>
+                    Coupon <strong>{appliedCoupon.code}</strong> (&minus;{currency}
+                    {Number(appliedCoupon.discountAmount || 0).toLocaleString('en-IN')})
+                  </span>
+                  <button
+                    type="button"
+                    className="btn-link-underline"
+                    onClick={() => {
+                      setCouponError('');
+                      onRemoveCoupon?.();
+                    }}
+                  >
+                    Remove
+                  </button>
+                </div>
+              ) : (
+                <form
+                  className="coupon-inline-form"
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!onApplyCoupon) return;
+                    setCouponError('');
+                    setCouponBusy(true);
+                    try {
+                      const res = await onApplyCoupon(couponInput);
+                      if (!res?.valid) {
+                        setCouponError(res?.message || 'Invalid coupon code.');
+                      } else {
+                        setCouponInput('');
+                      }
+                    } finally {
+                      setCouponBusy(false);
+                    }
+                  }}
+                >
+                  <input
+                    type="text"
+                    placeholder="Coupon code (e.g. WELCOME10)"
+                    value={couponInput}
+                    onChange={(e) => {
+                      setCouponInput(e.target.value.toUpperCase());
+                      if (couponError) setCouponError('');
+                    }}
+                    aria-label="Coupon code"
+                  />
+                  <button type="submit" disabled={couponBusy}>
+                    {couponBusy ? '...' : 'Apply'}
+                  </button>
+                </form>
+              )}
+              {couponError && <p className="form-error-msg">{couponError}</p>}
+              {Number(appliedCoupon?.discountAmount || 0) > 0 && (
+                <div className="summary-row coupon-discount-row">
+                  <span>Coupon ({appliedCoupon.code})</span>
+                  <span>
+                    &minus;{currency}
+                    {Number(appliedCoupon.discountAmount || 0).toLocaleString('en-IN')}
+                  </span>
+                </div>
+              )}
               <div className="summary-row summary-total-row">
                 <span>Total</span>
                 <strong>
                   {currency}
-                  {toPriceNumber(total).toLocaleString('en-IN')}
+                  {Math.max(
+                    0,
+                    toPriceNumber(total) - Number(appliedCoupon?.discountAmount || 0)
+                  ).toLocaleString('en-IN')}
                 </strong>
               </div>
             </div>

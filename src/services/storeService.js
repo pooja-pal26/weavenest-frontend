@@ -125,7 +125,7 @@ function normalizeProduct(bp) {
     : [];
   const primaryImgObj = sortedImages.find((img) => img.is_primary) || sortedImages[0];
   const primaryImg = resolveMediaUrl(primaryImgObj?.image_url) ||
-    'https://images.unsplash.com/photo-1610030469983-98e550d6193c?auto=format&fit=crop&w=800&q=80';
+    '/uploads/products/product-silk-saree.webp';
   const gallery = sortedImages.length
     ? sortedImages.map((i) => resolveMediaUrl(i.image_url)).filter(Boolean)
     : [primaryImg];
@@ -216,7 +216,7 @@ function normalizeCartSnapshot(res) {
           inStock: item.in_stock !== false,
           image:
             resolveMediaUrl(item.image_url) ||
-            'https://images.unsplash.com/photo-1610030469983-98e550d6193c?auto=format&fit=crop&w=800&q=80',
+            '/uploads/products/product-silk-saree.webp',
         };
       })
     : [];
@@ -1202,7 +1202,15 @@ export const storeService = {
     return this.getOrders();
   },
 
-  _buildOrderRequestPayload({ userId, items, address, billingAddress, paymentMethod }) {
+  _buildOrderRequestPayload({
+    userId,
+    items,
+    address,
+    billingAddress,
+    paymentMethod,
+    couponCode = '',
+    discountAmount = 0,
+  }) {
     if (!userId) {
       throw new Error('Please sign in to place your order.');
     }
@@ -1250,6 +1258,8 @@ export const storeService = {
             : null,
         billing_address: billingStr,
         payment_method: paymentMethod || undefined,
+        coupon_code: couponCode ? String(couponCode).trim().toUpperCase() : undefined,
+        discount_amount: Number(discountAmount || 0),
       },
     };
   },
@@ -1288,13 +1298,23 @@ export const storeService = {
     };
   },
 
-  async placeOrder({ userId, items, address, billingAddress, paymentMethod }) {
+  async placeOrder({
+    userId,
+    items,
+    address,
+    billingAddress,
+    paymentMethod,
+    couponCode = '',
+    discountAmount = 0,
+  }) {
     const { safeItems, resolvedBilling, body } = this._buildOrderRequestPayload({
       userId,
       items,
       address,
       billingAddress,
       paymentMethod,
+      couponCode,
+      discountAmount,
     });
 
     const res = await apiRequest('/orders', {
@@ -1337,7 +1357,7 @@ export const storeService = {
     });
   },
 
-  async createRazorpayOrder({ items, paymentMethod }) {
+  async createRazorpayOrder({ items, paymentMethod, couponCode = '', discountAmount = 0 }) {
     const safeItems = Array.isArray(items) ? items : [];
     const backendItems = safeItems
       .map((i) => ({
@@ -1355,6 +1375,8 @@ export const storeService = {
       body: JSON.stringify({
         items: backendItems,
         payment_method: paymentMethod || 'Razorpay',
+        coupon_code: couponCode ? String(couponCode).trim().toUpperCase() : undefined,
+        discount_amount: Number(discountAmount || 0),
       }),
     });
 
@@ -1433,6 +1455,8 @@ export const storeService = {
     address,
     billingAddress,
     paymentMethod,
+    couponCode = '',
+    discountAmount = 0,
   }) {
     const { safeItems, resolvedBilling, body } = this._buildOrderRequestPayload({
       userId,
@@ -1440,6 +1464,8 @@ export const storeService = {
       address,
       billingAddress,
       paymentMethod,
+      couponCode,
+      discountAmount,
     });
 
     const res = await apiRequest('/checkout/razorpay/verify-and-place-order', {
@@ -1639,12 +1665,52 @@ export const storeService = {
     return { ok: true };
   },
 
-  checkPincodeDelivery(pincode) {
-    const clean = String(pincode || '').trim();
-    if (!/^\d{6}$/.test(clean)) {
+  async validateCoupon(code, items = [], subtotal = 0) {
+    const cleanCode = String(code || '').trim().toUpperCase();
+    if (!cleanCode) {
+      return { valid: false, message: 'Please enter a coupon code.' };
+    }
+    const backendItems = (Array.isArray(items) ? items : [])
+      .map((i) => ({
+        product_id: parseInt(i.id || i.product_id, 10),
+        quantity: toQuantityNumber(i.qty ?? i.quantity, 1),
+      }))
+      .filter((i) => !Number.isNaN(i.product_id));
+
+    try {
+      const res = await apiRequest('/checkout/validate-coupon', {
+        method: 'POST',
+        body: JSON.stringify({
+          code: cleanCode,
+          items: backendItems,
+          subtotal: Number(subtotal || 0),
+        }),
+      });
+      if (res?.data) {
+        return res.data;
+      }
+      return {
+        valid: Boolean(res?.success),
+        message: res?.message || 'Coupon applied.',
+      };
+    } catch (err) {
       return {
         valid: false,
-        message: 'Please enter a valid 6-digit Indian pincode.',
+        message: err?.message || 'Invalid or expired coupon code.',
+      };
+    }
+  },
+
+  checkPincodeDelivery(pincode) {
+    const clean = String(pincode || '').trim();
+    if (
+      !/^[1-8]\d{5}$/.test(clean) ||
+      /^(\d)\1{5}$/.test(clean) ||
+      clean.endsWith('000')
+    ) {
+      return {
+        valid: false,
+        message: 'Please enter a valid 6-digit Indian PIN code (e.g., 226001).',
       };
     }
     return {

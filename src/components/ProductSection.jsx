@@ -1,5 +1,6 @@
 import React from 'react';
 import { ArrowRightIcon, HeartIcon } from './Icons';
+import { getProductRoute } from '../services/storeService';
 
 export default function ProductSection({
   products,
@@ -31,10 +32,13 @@ export default function ProductSection({
             return (
               <article key={product.id} className="product-card">
                 <div className="product-media-box">
-                  <button
-                    type="button"
+                  <a
+                    href={getProductRoute(product)}
                     className="product-image-trigger"
-                    onClick={() => onOpenProduct(product)}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      onOpenProduct(product);
+                    }}
                     aria-label={`View ${product.title}`}
                   >
                     <img
@@ -42,8 +46,9 @@ export default function ProductSection({
                       alt={product.alt}
                       className="product-card-img"
                       loading="lazy"
+                      decoding="async"
                     />
-                  </button>
+                  </a>
 
                   <button
                     type="button"
@@ -80,13 +85,16 @@ export default function ProductSection({
                 <div className="product-meta">
                   <div className="product-title-row">
                     <h3 className="product-title">
-                      <button
-                        type="button"
+                      <a
+                        href={getProductRoute(product)}
                         className="product-title-btn"
-                        onClick={() => onOpenProduct(product)}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          onOpenProduct(product);
+                        }}
                       >
                         {product.title}
-                      </button>
+                      </a>
                     </h3>
                     <span className="product-rating-pill" title={`${product.rating} out of 5`}>
                       {product.rating.toFixed(1)} &#9733;

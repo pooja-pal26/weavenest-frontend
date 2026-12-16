@@ -34,22 +34,36 @@ export function AboutPage({ mode = 'story', onNavigate }) {
       <section className="about-story-section">
         <div className="container about-story-grid">
           <div className="about-story-copy">
-            <span className="hero-eyebrow">
-              {mode === 'craft' ? 'ARTISAN CLUSTERS' : 'OUR STORY'}
-            </span>
             <h2 className="page-heading-serif">
               {mode === 'craft' ? 'Woven with patience & precision' : 'Our Story'}
             </h2>
-            <p>
-              At The Weavenest, we bring together the richness of Indian tradition and contemporary
-              elegance. Our collection is a tribute to skilled craftsmanship, handpicked weaves, and
-              timeless designs made for moments worth keeping.
-            </p>
-            <p>
-              Working closely with artisan clusters across Varanasi, Chanderi, and Jaipur, every
-              saree and suit set is curated for fluid drape, balanced zari lustre, and effortless
-              comfort from sunlit ceremonies to evening celebrations.
-            </p>
+            {mode === 'craft' ? (
+              <>
+                <p>
+                  Every WeaveNest textile begins on traditional pit looms where master weavers spend
+                  days setting the warp, aligning jacquard motifs, and interlacing fine mulberry
+                  silk with tested zari threads by hand.
+                </p>
+                <p>
+                  From kadwa brocade weaving in Varanasi to hand-embroidered Chikankari needlework
+                  in Lucknow, each piece undergoes small-batch dyeing, loom-finishing, and
+                  multi-point quality checks before reaching your wardrobe.
+                </p>
+              </>
+            ) : (
+              <>
+                <p>
+                  At The Weavenest, we bring together the richness of Indian tradition and
+                  contemporary elegance. Our collection is a tribute to skilled craftsmanship,
+                  handpicked weaves, and timeless designs made for moments worth keeping.
+                </p>
+                <p>
+                  Born from a deep appreciation for heirloom sarees and tailored festive ensembles,
+                  we curate silhouettes designed for fluid drape, enduring comfort, and effortless
+                  grace from sunlit ceremonies to evening celebrations.
+                </p>
+              </>
+            )}
             <button
               type="button"
               className="btn-primary-espresso"
@@ -308,7 +322,7 @@ export function CareAndLegalPage({
     return (
       <div className="page-view static-page-shell">
         <div className="container static-page-narrow">
-          <span className="hero-eyebrow">CUSTOMER CARE</span>
+          {/* <span className="hero-eyebrow">CUSTOMER CARE</span> */}
           <h1 className="page-heading-serif">Frequently Asked Questions</h1>
           <div className="faq-accordion">
             {liveFaqs.map((item, idx) => {
@@ -336,6 +350,11 @@ export function CareAndLegalPage({
 
   if (pageKey === 'contact') {
     const contactInfo = siteConfig?.contactInfo || {};
+    const businessName = contactInfo.businessName || 'The WeaveNest';
+    const contactAddress = contactInfo.address || '';
+    const contactGstin = contactInfo.gstin || '';
+    const contactPhone = contactInfo.phone || '';
+    const contactWhatsapp = contactInfo.whatsapp || '';
     const contactSubtitle =
       contactInfo.subtitle || 'Styling assistance, custom drape queries, or gifting orders:';
     const contactEmail = contactInfo.email || 'care@theweavenest.in';
@@ -343,11 +362,38 @@ export function CareAndLegalPage({
     return (
       <div className="page-view static-page-shell">
         <div className="container static-page-narrow">
-          <span className="hero-eyebrow">CONNECT WITH US</span>
           <h1 className="page-heading-serif">Contact The Weavenest</h1>
           <p className="static-lead">
             {contactSubtitle} {contactEmail} &bull; {contactHours}.
           </p>
+
+          <div className="contact-business-card">
+            <strong>{businessName}</strong>
+            {contactAddress && <p>Address: {contactAddress}</p>}
+            {contactGstin && <p>GSTIN: {contactGstin}</p>}
+            {contactPhone && (
+              <p>
+                Phone:{' '}
+                <a href={`tel:${contactPhone.replace(/[^\d+]/g, '')}`}>{contactPhone}</a>
+              </p>
+            )}
+            {contactWhatsapp && (
+              <p>
+                WhatsApp:{' '}
+                <a
+                  href={`https://wa.me/${contactWhatsapp.replace(/\D/g, '')}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {contactWhatsapp}
+                </a>
+              </p>
+            )}
+            <p>
+              Email: <a href={`mailto:${contactEmail}`}>{contactEmail}</a>
+            </p>
+            <p>Hours: {contactHours}</p>
+          </div>
 
           <form className="contact-form-card" onSubmit={handleContactSubmit}>
             <input
@@ -509,7 +555,6 @@ export function CareAndLegalPage({
 
   const contentMap = {
     shipping: {
-      eyebrow: 'CUSTOMER CARE',
       title: 'Shipping & Delivery',
       paragraphs: [
         'We offer complimentary standard delivery across India on all orders over ₹1,999. Orders below ₹1,999 carry a flat ₹120 shipping fee.',
@@ -517,7 +562,6 @@ export function CareAndLegalPage({
       ],
     },
     returns: {
-      eyebrow: 'CUSTOMER CARE',
       title: 'Returns & Exchange',
       paragraphs: [
         'Every piece may be returned or exchanged within 7 days of delivery, provided it remains unworn with original tags and packaging intact.',
@@ -525,7 +569,6 @@ export function CareAndLegalPage({
       ],
     },
     privacy: {
-      eyebrow: 'LEGAL',
       title: 'Privacy Policy',
       paragraphs:
         siteConfig?.privacyContent?.length > 0
@@ -536,7 +579,6 @@ export function CareAndLegalPage({
             ],
     },
     terms: {
-      eyebrow: 'LEGAL',
       title: 'Terms & Conditions',
       paragraphs:
         siteConfig?.termsContent?.length > 0
@@ -553,7 +595,6 @@ export function CareAndLegalPage({
   return (
     <div className="page-view static-page-shell">
       <div className="container static-page-narrow">
-        <span className="hero-eyebrow">{page.eyebrow}</span>
         <h1 className="page-heading-serif">{page.title}</h1>
         <div className="static-copy-card">
           {page.paragraphs.map((text, i) => (

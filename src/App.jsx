@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, lazy, Suspense } from 'react';
 import AnnouncementBar from './components/AnnouncementBar';
 import Header from './components/Header';
 import HeroSection from './components/HeroSection';
@@ -20,10 +20,10 @@ import {
   CareAndLegalPage,
   NotFoundPage,
 } from './components/EditorialPages';
-import AuthPage from './components/AuthPage';
-import AdminPage from './components/admin/AdminPage';
-import AccountPage from './components/AccountPage';
-import OrderTrackingPage from './components/OrderTrackingPage';
+const AuthPage = lazy(() => import('./components/AuthPage'));
+const AdminPage = lazy(() => import('./components/admin/AdminPage'));
+const AccountPage = lazy(() => import('./components/AccountPage'));
+const OrderTrackingPage = lazy(() => import('./components/OrderTrackingPage'));
 import {
   EMPTY_CART_SUMMARY,
   getProductRoute,
@@ -65,7 +65,25 @@ export default function App() {
     title: 'The Collection',
     subtitle: 'Grace in every weave',
   });
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState(() => {
+    if (typeof window === 'undefined' || window.location.pathname !== '/collections') return '';
+    return new URLSearchParams(window.location.search).get('q') || '';
+  });
+  const [appliedCoupon, setAppliedCoupon] = useState(() => {
+    try {
+      const saved = localStorage.getItem('weavenest_applied_coupon');
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
+  const [cookieConsent, setCookieConsent] = useState(() => {
+    try {
+      return localStorage.getItem('weavenest_cookie_consent') || '';
+    } catch {
+      return '';
+    }
+  });
   const [currentUser, setCurrentUser] = useState(() => storeService.getUser());
   const [pendingWishlistId, setPendingWishlistId] = useState(null);
   const [postLoginRoute, setPostLoginRoute] = useState('/');
@@ -249,7 +267,12 @@ export default function App() {
 
   useEffect(() => {
     const onLocationChange = () => {
-      setRoute(getCurrentRoute());
+      const nextRoute = getCurrentRoute();
+      setRoute(nextRoute);
+      if (nextRoute === '/collections') {
+        const q = new URLSearchParams(window.location.search).get('q') || '';
+        setSearchQuery(q);
+      }
       window.scrollTo({ top: 0, behavior: 'smooth' });
     };
     window.addEventListener('popstate', onLocationChange);
@@ -265,6 +288,170 @@ export default function App() {
     const timer = setTimeout(() => setToastMessage(''), 2800);
     return () => clearTimeout(timer);
   }, [toastMessage]);
+
+  useEffect(() => {
+    const ROUTE_SEO = {
+      '/': {
+        title: 'The Weavenest — Timeless Weaves • Festive Collection',
+        description:
+          'Explore handcrafted Banarasi sarees, Kanjeevaram silks, soft cotton weaves, Lucknowi Chikankari suits, and artisanal black pottery at The Weavenest.',
+      },
+      '/collections': {
+        title: 'Collections — Handcrafted Sarees, Suits & Black Pottery | The Weavenest',
+        description:
+          'Browse curated Banarasi silk sarees, Kanjeevaram weaves, cotton drapes, suit sets, and Diwali black pottery gifts.',
+      },
+      '/our-story': {
+        title: 'Our Story — Heritage Indian Weaves | The Weavenest',
+        description:
+          'Discover the story behind The Weavenest and our dedication to timeless Indian handloom craftsmanship.',
+      },
+      '/our-craft': {
+        title: 'Our Craft & Looms — Pit-Loom Weaving & Chikankari | The Weavenest',
+        description:
+          'Learn how master artisans weave kadwa brocade and hand-embroidered Chikankari pieces for The Weavenest.',
+      },
+      '/blog': {
+        title: 'The Weavenest Journal — Craft Stories & Draping Guides',
+        description:
+          'Read stories on Banarasi brocades, textile heritage, and care guides from The Weavenest.',
+      },
+      '/contact': {
+        title: 'Contact Us — Customer Care | The Weavenest',
+        description:
+          'Reach The Weavenest customer care for styling help, custom drape queries, and order support.',
+      },
+      '/shipping': {
+        title: 'Shipping & Delivery | The Weavenest',
+        description: 'Shipping timelines and complimentary delivery details across India.',
+      },
+      '/returns': {
+        title: 'Returns & Exchange | The Weavenest',
+        description: '7-day return and exchange policy for The Weavenest orders.',
+      },
+      '/faqs': {
+        title: 'Frequently Asked Questions | The Weavenest',
+        description: 'Answers about weaves, care, shipping, and returns at The Weavenest.',
+      },
+      '/privacy-policy': {
+        title: 'Privacy Policy | The Weavenest',
+        description: 'How The Weavenest collects, uses, and protects your personal information.',
+      },
+      '/terms': {
+        title: 'Terms & Conditions | The Weavenest',
+        description: 'Terms and conditions for shopping at The Weavenest.',
+      },
+      '/cart': {
+        title: 'Your Shopping Bag | The Weavenest',
+        description: 'Review items in your shopping bag and apply festive coupons.',
+      },
+      '/checkout': {
+        title: 'Secure Checkout | The Weavenest',
+        description: 'Complete your order securely at The Weavenest.',
+      },
+      '/login': {
+        title: 'Sign In or Create Account | The Weavenest',
+        description: 'Sign in to manage saved addresses, wishlist, and order tracking.',
+      },
+    };
+
+    let matchedProduct = null;
+    if (route.startsWith('/product/')) {
+      let rawSlug = route.slice('/product/'.length);
+      try {
+        rawSlug = decodeURIComponent(rawSlug);
+      } catch {
+        // Keep rawSlug
+      }
+      const slugLower = rawSlug.toLowerCase();
+      matchedProduct = catalogProducts.find(
+        (p) =>
+          String(p.id) === rawSlug ||
+          toProductSlug(p.title).toLowerCase() === slugLower ||
+          String(p.sku || '').toLowerCase() === slugLower
+      );
+    }
+
+    const seo = matchedProduct
+      ? {
+          title: `${matchedProduct.title} | The Weavenest`,
+          description:
+            matchedProduct.description ||
+            matchedProduct.subtitle ||
+            `${matchedProduct.title} handcrafted weave from The Weavenest.`,
+          image: matchedProduct.image || 'https://weavenest.in/weavenest-logo.png',
+        }
+      : ROUTE_SEO[route] || {
+          title: 'The Weavenest — Timeless Indian Weaves',
+          description: 'Handcrafted Indian sarees, suits, and artisanal gifting.',
+          image: 'https://weavenest.in/weavenest-logo.png',
+        };
+
+    document.title = seo.title;
+    const canonicalUrl = `https://weavenest.in${route === '/' ? '/' : route}`;
+
+    const setMeta = (attr, key, val) => {
+      let el = document.head.querySelector(`meta[${attr}="${key}"]`);
+      if (!el) {
+        el = document.createElement('meta');
+        el.setAttribute(attr, key);
+        document.head.appendChild(el);
+      }
+      el.setAttribute('content', val);
+    };
+
+    setMeta('name', 'description', seo.description);
+    setMeta('property', 'og:title', seo.title);
+    setMeta('property', 'og:description', seo.description);
+    setMeta('property', 'og:url', canonicalUrl);
+    if (seo.image) {
+      const absImg = seo.image.startsWith('http') ? seo.image : `https://weavenest.in${seo.image}`;
+      setMeta('property', 'og:image', absImg);
+      setMeta('name', 'twitter:image', absImg);
+    }
+    setMeta('name', 'twitter:title', seo.title);
+    setMeta('name', 'twitter:description', seo.description);
+
+    let canonicalEl = document.head.querySelector('link[rel="canonical"]');
+    if (!canonicalEl) {
+      canonicalEl = document.createElement('link');
+      canonicalEl.setAttribute('rel', 'canonical');
+      document.head.appendChild(canonicalEl);
+    }
+    canonicalEl.setAttribute('href', canonicalUrl);
+
+    const existingLd = document.getElementById('product-jsonld');
+    if (matchedProduct) {
+      const script = existingLd || document.createElement('script');
+      script.id = 'product-jsonld';
+      script.type = 'application/ld+json';
+      const absImg = matchedProduct.image?.startsWith('http')
+        ? matchedProduct.image
+        : `https://weavenest.in${matchedProduct.image || '/weavenest-logo.png'}`;
+      script.textContent = JSON.stringify({
+        '@context': 'https://schema.org',
+        '@type': 'Product',
+        name: matchedProduct.title,
+        image: [absImg],
+        description: matchedProduct.description || seo.description,
+        sku: matchedProduct.sku || String(matchedProduct.id),
+        brand: { '@type': 'Brand', name: 'The Weavenest' },
+        offers: {
+          '@type': 'Offer',
+          url: canonicalUrl,
+          priceCurrency: 'INR',
+          price: Number(matchedProduct.price || 0),
+          availability:
+            Number(matchedProduct.stockQuantity ?? 1) > 0
+              ? 'https://schema.org/InStock'
+              : 'https://schema.org/OutOfStock',
+        },
+      });
+      if (!existingLd) document.head.appendChild(script);
+    } else if (existingLd) {
+      existingLd.remove();
+    }
+  }, [route, catalogProducts]);
 
   const navigate = useCallback((targetRoute) => {
     const clean = normalizeRoutePath(targetRoute);
@@ -295,14 +482,26 @@ export default function App() {
     }, 80);
   }, [route]);
 
-  const navigateCollection = useCallback(
-    (config) => {
-      setSearchQuery('');
-      setCollectionConfig(config || { category: 'All', title: 'The Collection', subtitle: 'Grace in every weave' });
-      navigate('/collections');
-    },
-    [navigate]
-  );
+  const navigateCollection = useCallback((config) => {
+    const nextCfg = config || {
+      category: 'All',
+      title: 'The Collection',
+      subtitle: 'Grace in every weave',
+    };
+    setSearchQuery('');
+    setCollectionConfig(nextCfg);
+    const params = new URLSearchParams();
+    if (nextCfg.category && nextCfg.category !== 'All') params.set('category', nextCfg.category);
+    if (nextCfg.occasion) params.set('occasion', nextCfg.occasion);
+    if (nextCfg.fabric) params.set('fabric', nextCfg.fabric);
+    const qs = params.toString();
+    const targetUrl = qs ? `/collections?${qs}` : '/collections';
+    if (`${window.location.pathname}${window.location.search}` !== targetUrl) {
+      window.history.pushState(null, '', targetUrl);
+    }
+    setRoute('/collections');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
 
   const showToast = (msg) => setToastMessage(msg);
 
@@ -529,10 +728,66 @@ export default function App() {
     }
   };
 
+  const persistCoupon = useCallback((couponObj) => {
+    setAppliedCoupon(couponObj);
+    try {
+      if (couponObj) {
+        localStorage.setItem('weavenest_applied_coupon', JSON.stringify(couponObj));
+      } else {
+        localStorage.removeItem('weavenest_applied_coupon');
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const handleApplyCoupon = useCallback(
+    async (code) => {
+      const subtotal = cartSummary?.subtotal ?? calculateCartTotals(bagItems).subtotal;
+      const res = await storeService.validateCoupon(code, bagItems, subtotal);
+      if (res?.valid) {
+        persistCoupon({
+          code: res.code,
+          discountAmount: Number(res.discountAmount || 0),
+          description: res.description || '',
+        });
+        showToast(res.message || `Coupon ${res.code} applied!`);
+      }
+      return res;
+    },
+    [bagItems, cartSummary, persistCoupon]
+  );
+
+  const handleRemoveCoupon = useCallback(() => {
+    persistCoupon(null);
+    showToast('Coupon removed.');
+  }, [persistCoupon]);
+
+  useEffect(() => {
+    if (!appliedCoupon?.code) return;
+    if (bagItems.length === 0) {
+      persistCoupon(null);
+      return;
+    }
+    const subtotal = cartSummary?.subtotal ?? calculateCartTotals(bagItems).subtotal;
+    storeService.validateCoupon(appliedCoupon.code, bagItems, subtotal).then((res) => {
+      if (!res?.valid) {
+        persistCoupon(null);
+      } else if (Number(res.discountAmount || 0) !== Number(appliedCoupon.discountAmount || 0)) {
+        persistCoupon({
+          code: res.code,
+          discountAmount: Number(res.discountAmount || 0),
+          description: res.description || '',
+        });
+      }
+    });
+  }, [bagItems, cartSummary, appliedCoupon?.code, appliedCoupon?.discountAmount, persistCoupon]);
+
   const handleClearBag = async () => {
     try {
       const snapshot = await storeService.clearCartBackend();
       applyCartSnapshot(snapshot);
+      persistCoupon(null);
       showToast('Your cart has been cleared.');
     } catch (err) {
       showToast(err.message || 'Could not clear cart.');
@@ -597,6 +852,7 @@ export default function App() {
     setOrders(storeService.getOrders());
     setBagItems([]);
     setCartSummary(EMPTY_CART_SUMMARY);
+    persistCoupon(null);
     showToast(`Order ${order.id} placed successfully!`);
     return order;
   };
@@ -607,6 +863,7 @@ export default function App() {
     setOrders(storeService.getOrders());
     setBagItems([]);
     setCartSummary(EMPTY_CART_SUMMARY);
+    persistCoupon(null);
     showToast(`Payment successful! Order ${order.id} confirmed.`);
     return order;
   };
@@ -702,6 +959,7 @@ export default function App() {
           product={found}
           allProducts={catalogProducts}
           wishlistIds={wishlistIds}
+          whatsappNumber={siteConfig?.contactInfo?.whatsapp || ''}
           onToggleWishlist={handleToggleWishlist}
           onAddToBag={handleAddToBag}
           onBuyNow={handleBuyNow}
@@ -715,6 +973,9 @@ export default function App() {
         <CartPage
           items={bagItems}
           summary={cartSummary}
+          appliedCoupon={appliedCoupon}
+          onApplyCoupon={handleApplyCoupon}
+          onRemoveCoupon={handleRemoveCoupon}
           onUpdateQty={handleUpdateBagQty}
           onRemoveItem={handleRemoveBagItem}
           onClearAll={handleClearBag}
@@ -735,6 +996,9 @@ export default function App() {
         <CheckoutPage
           items={bagItems}
           summary={cartSummary}
+          appliedCoupon={appliedCoupon}
+          onApplyCoupon={handleApplyCoupon}
+          onRemoveCoupon={handleRemoveCoupon}
           addresses={addresses}
           currentUser={currentUser}
           onLoadBootstrap={handleLoadCheckoutBootstrap}
@@ -756,6 +1020,7 @@ export default function App() {
             setPostLoginRoute('/checkout');
             navigate('/login');
           }}
+          onNavigate={navigate}
           onBackToShop={() => navigate('/')}
           onTrackOrder={(orderNum) => navigate(`/track-order/${encodeURIComponent(orderNum)}`)}
         />
@@ -987,8 +1252,14 @@ export default function App() {
         bagCount={totalBagCount}
         searchQuery={searchQuery}
         onSearchSubmit={(query) => {
-          setSearchQuery(query);
-          navigate('/collections');
+          const cleanQ = String(query || '').trim();
+          setSearchQuery(cleanQ);
+          const targetUrl = cleanQ ? `/collections?q=${encodeURIComponent(cleanQ)}` : '/collections';
+          if (`${window.location.pathname}${window.location.search}` !== targetUrl) {
+            window.history.pushState(null, '', targetUrl);
+          }
+          setRoute('/collections');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
         onNavigate={navigate}
         onNavigateCollection={navigateCollection}
@@ -997,7 +1268,17 @@ export default function App() {
         onLogout={handleLogout}
       />
 
-      <main className="main-content">{renderPage()}</main>
+      <main className="main-content">
+        <Suspense
+          fallback={
+            <div className="container" style={{ padding: '48px 16px', textAlign: 'center' }}>
+              Loading...
+            </div>
+          }
+        >
+          {renderPage()}
+        </Suspense>
+      </main>
 
       <Footer config={footerConfig} onNavigate={navigate} onNotify={showToast} />
 
@@ -1005,6 +1286,9 @@ export default function App() {
         open={bagDrawerOpen}
         items={bagItems}
         summary={cartSummary}
+        appliedCoupon={appliedCoupon}
+        onApplyCoupon={handleApplyCoupon}
+        onRemoveCoupon={handleRemoveCoupon}
         onClose={() => setBagDrawerOpen(false)}
         onUpdateQty={handleUpdateBagQty}
         onRemoveItem={handleRemoveBagItem}
@@ -1017,6 +1301,62 @@ export default function App() {
           navigate('/checkout');
         }}
       />
+
+      {!cookieConsent && (
+        <aside className="cookie-consent-banner" role="dialog" aria-label="Cookie consent">
+          <div className="container cookie-consent-inner">
+            <p className="cookie-consent-text">
+              We use essential cookies to keep your bag, preferences, and checkout secure. Read our{' '}
+              <a
+                href="/privacy-policy"
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigate('/privacy-policy');
+                }}
+              >
+                Privacy Policy
+              </a>{' '}
+              and{' '}
+              <a
+                href="/terms"
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigate('/terms');
+                }}
+              >
+                Terms &amp; Conditions
+              </a>
+              .
+            </p>
+            <div className="cookie-consent-actions">
+              <button
+                type="button"
+                className="cookie-btn-secondary"
+                onClick={() => {
+                  try {
+                    localStorage.setItem('weavenest_cookie_consent', 'essential');
+                  } catch {}
+                  setCookieConsent('essential');
+                }}
+              >
+                Essential Only
+              </button>
+              <button
+                type="button"
+                className="btn-primary-espresso cookie-btn-accept"
+                onClick={() => {
+                  try {
+                    localStorage.setItem('weavenest_cookie_consent', 'accepted');
+                  } catch {}
+                  setCookieConsent('accepted');
+                }}
+              >
+                Accept All
+              </button>
+            </div>
+          </div>
+        </aside>
+      )}
 
       {toastMessage && (
         <div className="toast-banner" role="status" aria-live="polite">

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { useInfiniteMediaSlider } from '../hooks/useInfiniteMediaSlider';
 import { ArrowLeftIcon, ArrowRightIcon } from './Icons';
 
@@ -20,7 +20,6 @@ export default function HeroSection({
     [slides]
   );
 
-  const [isMuted, setIsMuted] = useState(true);
   const {
     activeIndex,
     prevIndex,
@@ -78,7 +77,7 @@ export default function HeroSection({
                   ref={setVideoRef(slide.id)}
                   className="hero-slide-media"
                   autoPlay={isCurrent}
-                  muted={isMuted}
+                  muted
                   playsInline
                   preload={isNearActive ? 'auto' : 'metadata'}
                   poster={slide.thumbnailUrl || undefined}
@@ -105,6 +104,8 @@ export default function HeroSection({
                       : undefined
                   }
                   loading={isNearActive ? 'eager' : 'lazy'}
+                  decoding="async"
+                  fetchPriority={idx === 0 ? 'high' : undefined}
                 />
               )}
             </div>
@@ -185,17 +186,6 @@ export default function HeroSection({
           </div>
 
           <div className="hero-stage-arrows">
-            {isVideoSlide && (
-              <button
-                type="button"
-                className="hero-sound-pill"
-                onClick={() => setIsMuted((prev) => !prev)}
-                aria-label={isMuted ? 'Unmute video audio' : 'Mute video audio'}
-                title={isMuted ? 'Click to Unmute' : 'Click to Mute'}
-              >
-                <span>{isMuted ? 'Sound Off' : 'Sound On'}</span>
-              </button>
-            )}
             <button
               type="button"
               className="hero-stage-arrow-btn"
