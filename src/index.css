@@ -8955,3 +8955,27 @@ textarea:focus-visible {
     align-items: center;
   }
 }
+
+/* Black Pottery GI-Tagged Craft Intro Banner */
+.collection-craft-intro {
+  margin-bottom: 16px;
+  padding: 14px 18px;
+  border-radius: 4px;
+  background-color: #fbf5eb;
+  border: 1px solid #e4d4be;
+}
+
+.collection-craft-intro h2 {
+  margin: 0 0 4px;
+  font-family: var(--font-serif);
+  font-size: 1.2rem;
+  font-weight: 500;
+  color: var(--text-espresso);
+}
+
+.collection-craft-intro p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-muted);
+}

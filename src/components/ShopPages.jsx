@@ -43,14 +43,18 @@ const OCCASION_CATEGORY_PRESETS = {
     { label: 'Duppatta', value: 'Duppatta' },
     { label: 'Parsi Suit Salwar', value: 'Parsi Suit Salwar' },
   ],
+  gifting: [
+    { label: 'Black Pottery', value: 'Black Pottery' },
+  ],
 };
 
-function getOccasionPresetKey(collectionConfig) {
-  const occ = String(collectionConfig?.occasion || '').trim().toLowerCase();
+function getOccasionPresetKey(collectionConfig, selectedOccasion = '') {
+  const occ = String(selectedOccasion || collectionConfig?.occasion || '').trim().toLowerCase();
   const title = String(collectionConfig?.title || '').trim().toLowerCase();
   if (occ === 'wedding' || title === "groom's family") return 'wedding';
   if (occ === 'festive' || title === "bride's family") return 'festive';
   if (occ === 'everyday' || title === "brother's engagement") return 'everyday';
+  if (occ === 'gifting' || title === 'our diwali gifts') return 'gifting';
   return '';
 }
 
@@ -233,7 +237,7 @@ export function CollectionPage({
     currentPage,
   ]);
 
-  const occasionPresetKey = getOccasionPresetKey(collectionConfig);
+  const occasionPresetKey = getOccasionPresetKey(collectionConfig, selectedOccasion);
 
   const baseFilteredProducts = useMemo(() => {
     return products.filter((p) => {
@@ -249,6 +253,8 @@ export function CollectionPage({
       if (selectedColor && p.color !== selectedColor) {
         return false;
       }
+      if (selectedPrice === '0-600' && p.price >= 600) return false;
+      if (selectedPrice === '600-2000' && (p.price < 600 || p.price > 2000)) return false;
       if (selectedPrice === '0-2000' && p.price > 2000) return false;
       if (selectedPrice === '2000-4000' && (p.price < 2000 || p.price > 4000)) return false;
       if (selectedPrice === '4000-45000' && (p.price < 4000 || p.price >= 45000)) return false;
@@ -306,6 +312,11 @@ export function CollectionPage({
         label: 'Cotton',
         value: 'Cotton',
         count: baseFilteredProducts.filter((p) => matchesStandardCategory(p, 'Cotton')).length,
+      },
+      {
+        label: 'Black Pottery',
+        value: 'Black Pottery',
+        count: baseFilteredProducts.filter((p) => matchesStandardCategory(p, 'Black Pottery')).length,
       },
     ];
   }, [occasionPresetKey, baseFilteredProducts]);
@@ -401,7 +412,8 @@ export function CollectionPage({
         <h4>Price</h4>
         {[
           { label: 'All Prices', value: 'all' },
-          { label: '₹0 – ₹2,000', value: '0-2000' },
+          { label: 'Under ₹600', value: '0-600' },
+          { label: '₹600 – ₹2,000', value: '600-2000' },
           { label: '₹2,000 – ₹4,000', value: '2000-4000' },
           { label: '₹4,000 – ₹45,000', value: '4000-45000' },
           { label: '₹45,000 – ₹58,000', value: '45000-58000' },
@@ -496,6 +508,16 @@ export function CollectionPage({
 
         {/* Main Product Area */}
         <div className="collection-main">
+          {selectedCategory === 'Black Pottery' && (
+            <div className="collection-craft-intro">
+              <h2>Nizamabad GI-Tagged Black Pottery</h2>
+              <p>
+                Originating in Nizamabad, Azamgarh (UP), this craft achieves its deep lustrous black
+                finish through traditional rice-husk smoke-firing rather than paint.
+              </p>
+            </div>
+          )}
+
           <div className="collection-toolbar">
             <button
               type="button"
@@ -1337,7 +1359,9 @@ export function CheckoutPage({
   const shipping = summary?.shipping ?? 0;
   const total = summary?.total ?? 0;
   const currency = checkoutConfig?.currencySymbol || '';
-  const paymentMethods = checkoutConfig?.paymentMethods || [];
+  const paymentMethods = (checkoutConfig?.paymentMethods || []).filter(
+    (m) => !/\bcod\b|cash\s*on\s*delivery/i.test(`${m?.id || ''} ${m?.code || ''} ${m?.label || ''}`)
+  );
   const addressTypes = checkoutConfig?.addressTypes || [];
   const freeThreshold =
     summary?.freeShippingThreshold ?? checkoutConfig?.freeShippingThreshold ?? 0;
@@ -1963,24 +1987,13 @@ export function CheckoutPage({
     }
     setTermsError('');
 
-    const isCodPayment = /cod|cash\s*on\s*delivery/i.test(String(paymentMethod || ''));
     const activeCouponCode = appliedCoupon?.code || '';
     const activeDiscountAmount = Number(appliedCoupon?.discountAmount || 0);
 
     setIsSubmitting(true);
-    setSubmitStatusLabel(isCodPayment ? 'Placing Order...' : 'Initializing Razorpay...');
+    setSubmitStatusLabel('Initializing Razorpay...');
     try {
-      if (isCodPayment) {
-        const order = await onPlaceOrder({
-          items,
-          address: orderAddress,
-          billingAddress: resolvedBilling,
-          paymentMethod,
-          couponCode: activeCouponCode,
-          discountAmount: activeDiscountAmount,
-        });
-        setPlacedOrder(order);
-      } else {
+      {
         const rzpOrder = await storeService.createRazorpayOrder({
           items,
           paymentMethod,
@@ -3384,8 +3397,6 @@ export function CheckoutPage({
                   ? 'Sign In & Place Order'
                   : isSubmitting
                   ? submitStatusLabel || 'Processing...'
-                  : /cod|cash\s*on\s*delivery/i.test(String(paymentMethod || ''))
-                  ? 'Place Order (Cash on Delivery)'
                   : `Pay ${currency}${Math.max(0, toPriceNumber(total) - Number(appliedCoupon?.discountAmount || 0)).toLocaleString('en-IN')} via Razorpay`}
               </span>
               <ArrowRightIcon size={15} />

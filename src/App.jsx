@@ -929,7 +929,7 @@ export default function App() {
           searchQuery={searchQuery}
           wishlistIds={wishlistIds}
           onToggleWishlist={handleToggleWishlist}
-          onOpenProduct={(prod) => navigate(`/product/${prod.id}`)}
+          onOpenProduct={(prod) => navigate(getProductRoute(prod))}
           onAddToBag={(prod) => handleAddToBag(prod, 1)}
           onClearSearch={() => setSearchQuery('')}
         />
@@ -1036,7 +1036,7 @@ export default function App() {
             handleAddToBag(prod, 1);
             handleToggleWishlist(prod.id);
           }}
-          onOpenProduct={(prod) => navigate(`/product/${prod.id}`)}
+          onOpenProduct={(prod) => navigate(getProductRoute(prod))}
           onContinueShopping={() =>
             navigateCollection({
               category: 'All',
