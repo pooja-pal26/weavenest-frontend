@@ -1046,6 +1046,8 @@ export function CheckoutPage({
 }) {
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [termsError, setTermsError] = useState('');
+  const [shipPhoneError, setShipPhoneError] = useState('');
+  const [billPhoneError, setBillPhoneError] = useState('');
   const [couponInput, setCouponInput] = useState('');
   const [couponError, setCouponError] = useState('');
   const [couponBusy, setCouponBusy] = useState(false);
@@ -1564,9 +1566,9 @@ export function CheckoutPage({
   };
 
   const validateAddressFields = (addr) => {
-    const cleanDigitsPhone = String(addr.phone || '').replace(/\D/g, '');
     if (!addr.name?.trim()) return 'Please enter recipient full name.';
-    if (cleanDigitsPhone.length < 10) return 'Please enter a valid 10-digit mobile number.';
+    const phoneErr = validateIndianMobile(addr.phone, { required: true });
+    if (phoneErr) return phoneErr;
     if (!/^\d{6}$/.test(String(addr.pincode || '').trim())) {
       return 'Please enter a valid 6-digit postal / pin code.';
     }
@@ -2852,11 +2854,28 @@ export function CheckoutPage({
                           <input
                             id="ship-phone"
                             type="tel"
+                            inputMode="numeric"
+                            autoComplete="tel"
                             maxLength={15}
                             placeholder="10-digit mobile number"
                             value={newAddr.phone}
-                            onChange={(e) => setNewAddr({ ...newAddr, phone: e.target.value })}
+                            aria-invalid={Boolean(shipPhoneError)}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setNewAddr({ ...newAddr, phone: val });
+                              if (shipPhoneError) {
+                                setShipPhoneError(validateIndianMobile(val, { required: true }));
+                              }
+                            }}
+                            onBlur={(e) =>
+                              setShipPhoneError(validateIndianMobile(e.target.value, { required: true }))
+                            }
                           />
+                          {shipPhoneError && (
+                            <p className="form-error-msg" role="alert">
+                              {shipPhoneError}
+                            </p>
+                          )}
                         </div>
                         <div className="address-field">
                           <label htmlFor="ship-country">Country *</label>
@@ -3100,11 +3119,28 @@ export function CheckoutPage({
                       <input
                         id="bill-phone"
                         type="tel"
+                        inputMode="numeric"
+                        autoComplete="tel"
                         maxLength={15}
                         placeholder="10-digit mobile number"
                         value={billingAddr.phone}
-                        onChange={(e) => setBillingAddr({ ...billingAddr, phone: e.target.value })}
+                        aria-invalid={Boolean(billPhoneError)}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setBillingAddr({ ...billingAddr, phone: val });
+                          if (billPhoneError) {
+                            setBillPhoneError(validateIndianMobile(val, { required: true }));
+                          }
+                        }}
+                        onBlur={(e) =>
+                          setBillPhoneError(validateIndianMobile(e.target.value, { required: true }))
+                        }
                       />
+                      {billPhoneError && (
+                        <p className="form-error-msg" role="alert">
+                          {billPhoneError}
+                        </p>
+                      )}
                     </div>
                     <div className="address-field">
                       <label htmlFor="bill-country">Country *</label>
