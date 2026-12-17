@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { getProductRoute, isAdminUser, storeService } from '../services/storeService';
+import { validateIndianMobile } from '../utils/formValidation';
 import InvoiceModal from './InvoiceModal';
 import { buildInvoiceDataFromOrder } from '../utils/invoiceGenerator';
 import {
@@ -111,6 +112,8 @@ export default function AccountPage({
   const [phoneInput, setPhoneInput] = useState(currentUser?.phone || '');
   const [savingPersonal, setSavingPersonal] = useState(false);
   const [savingPhone, setSavingPhone] = useState(false);
+  const [phoneError, setPhoneError] = useState('');
+  const [addrPhoneError, setAddrPhoneError] = useState('');
 
   const [verifyingEmail, setVerifyingEmail] = useState(false);
   const [otpInput, setOtpInput] = useState('');
@@ -376,18 +379,18 @@ export default function AccountPage({
 
   const handleSavePhone = async (e) => {
     e.preventDefault();
-    const cleanPhone = phoneInput.trim();
-    const digits = cleanPhone.replace(/\D/g, '');
-    if (cleanPhone && digits.length < 10) {
-      onNotify?.('Please enter a valid 10-digit mobile number.');
+    const err = validateIndianMobile(phoneInput, { required: true });
+    if (err) {
+      setPhoneError(err);
       return;
     }
+    setPhoneError('');
     setSavingPhone(true);
     try {
-      await onUpdateProfile?.({ name: currentUser.name, phone: cleanPhone });
+      await onUpdateProfile?.({ name: currentUser.name, phone: phoneInput.trim() });
       setEditingPhone(false);
     } catch (err) {
-      onNotify?.(err?.message || 'Could not update mobile number.');
+      setPhoneError(err?.message || 'Could not update mobile number.');
     } finally {
       setSavingPhone(false);
     }
@@ -491,15 +494,17 @@ export default function AccountPage({
 
   const handleSaveAddress = async (e) => {
     e.preventDefault();
-    const digitsPhone = String(addressForm.phone || '').replace(/\D/g, '');
     if (!addressForm.name.trim()) {
       setAddressError('Please enter recipient full name.');
       return;
     }
-    if (digitsPhone.length < 10) {
-      setAddressError('Please enter a valid 10-digit mobile number.');
+    const phoneErr = validateIndianMobile(addressForm.phone, { required: true });
+    if (phoneErr) {
+      setAddrPhoneError(phoneErr);
+      setAddressError(phoneErr);
       return;
     }
+    setAddrPhoneError('');
     if (!/^\d{6}$/.test(addressForm.pincode.trim())) {
       setAddressError('Please enter a valid 6-digit pincode.');
       return;
@@ -1962,6 +1967,7 @@ export default function AccountPage({
                     className="account-inline-edit-btn"
                     onClick={() => {
                       setPhoneInput(currentUser.phone || '');
+                      setPhoneError('');
                       setEditingPhone((prev) => !prev);
                     }}
                   >
@@ -1969,7 +1975,7 @@ export default function AccountPage({
                   </button>
                 </div>
 
-                <form className="account-inline-form" onSubmit={handleSavePhone}>
+                <form className="account-inline-form" onSubmit={handleSavePhone} noValidate>
                   <div className="account-readonly-row">
                     <div className="account-input-wrap">
                       <label htmlFor="acc-phone" className="sr-only">
@@ -1978,14 +1984,34 @@ export default function AccountPage({
                       <input
                         id="acc-phone"
                         type="tel"
+                        inputMode="numeric"
+                        autoComplete="tel"
+                        maxLength={15}
                         className="account-box-input"
                         value={phoneInput}
                         disabled={!editingPhone}
-                        onChange={(e) => setPhoneInput(e.target.value)}
-                        placeholder="+91 98765 43210"
+                        aria-invalid={Boolean(phoneError)}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setPhoneInput(val);
+                          if (phoneError) {
+                            setPhoneError(validateIndianMobile(val, { required: true }));
+                          }
+                        }}
+                        onBlur={(e) => {
+                          if (editingPhone) {
+                            setPhoneError(validateIndianMobile(e.target.value, { required: true }));
+                          }
+                        }}
+                        placeholder="10-digit mobile number"
                       />
                     </div>
                   </div>
+                  {editingPhone && phoneError && (
+                    <p className="form-error-msg" role="alert">
+                      {phoneError}
+                    </p>
+                  )}
                   {editingPhone && (
                     <div className="account-save-row">
                       <button type="submit" className="btn-primary-espresso" disabled={savingPhone}>
@@ -2078,9 +2104,27 @@ export default function AccountPage({
                       <input
                         id="addr-phone"
                         type="tel"
+                        inputMode="numeric"
+                        autoComplete="tel"
+                        maxLength={15}
                         value={addressForm.phone}
-                        onChange={(e) => setAddressForm((p) => ({ ...p, phone: e.target.value }))}
+                        aria-invalid={Boolean(addrPhoneError)}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setAddressForm((p) => ({ ...p, phone: val }));
+                          if (addrPhoneError) {
+                            setAddrPhoneError(validateIndianMobile(val, { required: true }));
+                          }
+                        }}
+                        onBlur={(e) =>
+                          setAddrPhoneError(validateIndianMobile(e.target.value, { required: true }))
+                        }
                       />
+                      {addrPhoneError && (
+                        <p className="form-error-msg" role="alert">
+                          {addrPhoneError}
+                        </p>
+                      )}
                     </div>
                     <div className="auth-field">
                       <label htmlFor="addr-pin">Pincode (6 digits) *</label>
