@@ -2481,8 +2481,8 @@ textarea:focus-visible {
 }
 
 .about-story-media.is-portrait img {
-  aspect-ratio: 3 / 4;
-  object-position: center 20%;
+  aspect-ratio: 6 / 5;
+  object-position: center 75%;
 }
 
 .about-pillars-strip {

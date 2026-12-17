@@ -91,6 +91,27 @@ export function AboutPage({ mode = 'story', onNavigate }) {
         </div>
       </section>
 
+      {mode === 'story' && (
+        <section className="about-story-section" aria-labelledby="sandook-heading">
+          <div className="container">
+            <div className="about-story-copy">
+              <h2 id="sandook-heading" className="page-heading-serif">
+                SANDOOK by WEAVENEST
+              </h2>
+              <p className="sandook-tagline">
+                &ldquo;A Treasure of Sarees, Unfolded at Your Doorstep.&rdquo;
+              </p>
+              <p>
+                Sandook by Weave Nest is an intimate, home-based saree showcase that brings a
+                curated collection of beautiful sarees directly to your living room. Inspired by the
+                traditional Indian sandook, where generations preserved their most treasured sarees,
+                this experience brings together heritage, elegance, and personal connections.
+              </p>
+            </div>
+          </div>
+        </section>
+      )}
+
       {/* 3-Pillar Trust Bar matching collage */}
       <section className="about-pillars-strip">
         <div className="container about-pillars-grid">
