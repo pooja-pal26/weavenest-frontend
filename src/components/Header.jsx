@@ -36,6 +36,7 @@ export default function Header({
   onLogout,
 }) {
   const [openDropdown, setOpenDropdown] = useState(null);
+  const [openSubMenu, setOpenSubMenu] = useState(null);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [localQuery, setLocalQuery] = useState(searchQuery || '');
@@ -44,7 +45,56 @@ export default function Header({
   const navRef = useRef(null);
   const searchInputRef = useRef(null);
 
-  const navDropdowns = config?.navDropdowns || [];
+  const rawNavDropdowns = config?.navDropdowns || [];
+  const navDropdowns = rawNavDropdowns.map((dropdown) => {
+    const isOther =
+      dropdown.key === 'Suits & Sets' || /other\s*collections/i.test(dropdown.label || '');
+    if (!isOther) return dropdown;
+    const hasApparelsSubmenu = (dropdown.items || []).some(
+      (item) => item.label === 'Apparels' && Array.isArray(item.children)
+    );
+    if (hasApparelsSubmenu) return dropdown;
+    return {
+      ...dropdown,
+      items: [
+        {
+          label: 'Apparels',
+          tag: 'Explore',
+          children: [
+            {
+              label: 'Embroidered Cord Sets',
+              filter: {
+                category: 'Suits & Sets',
+                occasion: 'festive',
+                title: 'Embroidered Cord Sets',
+                subtitle: 'Delicate zari & resham needlework',
+              },
+              tag: 'Festive',
+            },
+            {
+              label: 'Anarkali',
+              filter: {
+                category: 'Suits & Sets',
+                occasion: 'wedding',
+                title: 'Anarkalis',
+                subtitle: 'Celebration-ready ensembles',
+              },
+              tag: 'Occasion',
+            },
+          ],
+        },
+        {
+          label: 'Black Pottery',
+          filter: {
+            category: 'Black Pottery',
+            title: 'Black Pottery',
+            subtitle: 'GI-tagged Nizamabad smoke-fired craft',
+          },
+          tag: 'Craft',
+        },
+      ],
+    };
+  });
   const navLinks = config?.navLinks || [];
   const desktopLinks = navLinks.filter((l) => !l.mobileOnly);
 
@@ -87,6 +137,7 @@ export default function Header({
 
   const handleCollectionNav = (filterObj) => {
     setOpenDropdown(null);
+    setOpenSubMenu(null);
     setMobileMenuOpen(false);
     onNavigateCollection(filterObj);
   };
@@ -237,21 +288,63 @@ export default function Header({
                 )}
                 {isOpen && (
                   <div className="nav-dropdown-panel" role="menu">
-                    {(dropdown.items || []).map((item) => (
-                      <a
-                        key={item.label}
-                        href={buildFilterHref(item.filter)}
-                        role="menuitem"
-                        className="nav-dropdown-item"
-                        onClick={(e) => {
-                          e.preventDefault();
-                          handleCollectionNav(item.filter);
-                        }}
-                      >
-                        <span>{item.label}</span>
-                        {item.tag && <span className="nav-dropdown-tag">{item.tag}</span>}
-                      </a>
-                    ))}
+                    {(dropdown.items || []).map((item) => {
+                      const hasChildren = Array.isArray(item.children) && item.children.length > 0;
+                      const isSubOpen = openSubMenu === item.label;
+                      if (hasChildren) {
+                        return (
+                          <div key={item.label} className="nav-dropdown-group">
+                            <button
+                              type="button"
+                              role="menuitem"
+                              aria-expanded={isSubOpen}
+                              className="nav-dropdown-item"
+                              style={{ width: '100%' }}
+                              onClick={() =>
+                                setOpenSubMenu((prev) => (prev === item.label ? null : item.label))
+                              }
+                            >
+                              <span>{item.label}</span>
+                              <ChevronDownIcon size={12} />
+                            </button>
+                            {isSubOpen && (
+                              <div style={{ paddingLeft: '14px', display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                                {item.children.map((child) => (
+                                  <a
+                                    key={child.label}
+                                    href={buildFilterHref(child.filter)}
+                                    role="menuitem"
+                                    className="nav-dropdown-item"
+                                    onClick={(e) => {
+                                      e.preventDefault();
+                                      handleCollectionNav(child.filter);
+                                    }}
+                                  >
+                                    <span>{child.label}</span>
+                                    {child.tag && <span className="nav-dropdown-tag">{child.tag}</span>}
+                                  </a>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      }
+                      return (
+                        <a
+                          key={item.label}
+                          href={buildFilterHref(item.filter)}
+                          role="menuitem"
+                          className="nav-dropdown-item"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            handleCollectionNav(item.filter);
+                          }}
+                        >
+                          <span>{item.label}</span>
+                          {item.tag && <span className="nav-dropdown-tag">{item.tag}</span>}
+                        </a>
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -610,15 +703,47 @@ export default function Header({
                   )}
                   {expanded && (
                     <div className="mobile-accordion-items">
-                      {(dropdown.items || []).map((item) => (
-                        <button
-                          key={item.label}
-                          type="button"
-                          onClick={() => handleCollectionNav(item.filter)}
-                        >
-                          {item.label}
-                        </button>
-                      ))}
+                      {(dropdown.items || []).map((item) => {
+                        const hasChildren = Array.isArray(item.children) && item.children.length > 0;
+                        const isSubOpen = openSubMenu === item.label;
+                        if (hasChildren) {
+                          return (
+                            <div key={item.label}>
+                              <button
+                                type="button"
+                                aria-expanded={isSubOpen}
+                                onClick={() =>
+                                  setOpenSubMenu((prev) => (prev === item.label ? null : item.label))
+                                }
+                              >
+                                {item.label}
+                              </button>
+                              {isSubOpen && (
+                                <div style={{ paddingLeft: '14px', display: 'flex', flexDirection: 'column' }}>
+                                  {item.children.map((child) => (
+                                    <button
+                                      key={child.label}
+                                      type="button"
+                                      onClick={() => handleCollectionNav(child.filter)}
+                                    >
+                                      {child.label}
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        }
+                        return (
+                          <button
+                            key={item.label}
+                            type="button"
+                            onClick={() => handleCollectionNav(item.filter)}
+                          >
+                            {item.label}
+                          </button>
+                        );
+                      })}
                     </div>
                   )}
                 </div>

@@ -150,12 +150,23 @@ export function ProductDetailContent({
                   onClick={() => setLightboxIndex(idx)}
                   aria-label={`View ${product.title} photo ${idx + 1} full screen`}
                 >
-                  <img
-                    src={imgSrc}
-                    alt={idx === 0 ? product.alt : `${product.title} detail view ${idx + 1}`}
-                    className="pdp-editorial-img"
-                    loading={idx === 0 ? 'eager' : 'lazy'}
-                  />
+                  {/\.(mp4|webm|mov|m4v)(\?.*)?$/i.test(String(imgSrc || '')) ? (
+                    <video
+                      src={imgSrc}
+                      className="pdp-editorial-img"
+                      autoPlay
+                      muted
+                      loop
+                      playsInline
+                    />
+                  ) : (
+                    <img
+                      src={imgSrc}
+                      alt={idx === 0 ? product.alt : `${product.title} detail view ${idx + 1}`}
+                      className="pdp-editorial-img"
+                      loading={idx === 0 ? 'eager' : 'lazy'}
+                    />
+                  )}
                   {idx === 0 && product.badge && <span className="pdp-badge">{product.badge}</span>}
                 </button>
               );
@@ -180,11 +191,21 @@ export function ProductDetailContent({
               >
                 <CloseIcon size={20} />
               </button>
-              <img
-                src={gallery[lightboxIndex]}
-                alt={`${product.title} view ${lightboxIndex + 1}`}
-                className="pdp-lightbox-img"
-              />
+              {/\.(mp4|webm|mov|m4v)(\?.*)?$/i.test(String(gallery[lightboxIndex] || '')) ? (
+                <video
+                  src={gallery[lightboxIndex]}
+                  className="pdp-lightbox-img"
+                  controls
+                  autoPlay
+                  playsInline
+                />
+              ) : (
+                <img
+                  src={gallery[lightboxIndex]}
+                  alt={`${product.title} view ${lightboxIndex + 1}`}
+                  className="pdp-lightbox-img"
+                />
+              )}
               {gallery.length > 1 && (
                 <div className="pdp-lightbox-nav">
                   <button

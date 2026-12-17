@@ -20,6 +20,7 @@ const INITIAL_FORM = {
   length: '',
   care: '',
   image_url: '',
+  related_images: [],
   description: '',
   is_featured: false,
   is_active: true,
@@ -35,6 +36,14 @@ export default function AdminProducts({ createTrigger = 0 }) {
   const [form, setForm] = useState(INITIAL_FORM);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [uploadingRelated, setUploadingRelated] = useState(false);
+  const [relatedUrlInput, setRelatedUrlInput] = useState('');
+  const [mediaPickerTarget, setMediaPickerTarget] = useState(null);
+  const [serverMedia, setServerMedia] = useState([]);
+  const [serverFolders, setServerFolders] = useState([]);
+  const [serverFolderFilter, setServerFolderFilter] = useState('');
+  const [serverSearch, setServerSearch] = useState('');
+  const [loadingServerMedia, setLoadingServerMedia] = useState(false);
 
   const loadData = async () => {
     setLoading(true);
@@ -70,8 +79,16 @@ export default function AdminProducts({ createTrigger = 0 }) {
   }, [createTrigger, categories]);
 
   const handleEditClick = (row) => {
-    const primaryImg =
-      row.images?.find((img) => img.is_primary)?.image_url || row.images?.[0]?.image_url || '';
+    const sortedImages = [...(Array.isArray(row.images) ? row.images : [])].sort((a, b) => {
+      if (Boolean(a?.is_primary) !== Boolean(b?.is_primary)) {
+        return a?.is_primary ? -1 : 1;
+      }
+      return Number(a?.display_order || 0) - Number(b?.display_order || 0);
+    });
+    const existingUrls = sortedImages
+      .map((img) => String(img?.image_url || '').trim())
+      .filter(Boolean);
+    const primaryImg = existingUrls[0] || '';
     setEditingId(row.product_id);
     setForm({
       product_name: row.product_name || '',
@@ -88,11 +105,14 @@ export default function AdminProducts({ createTrigger = 0 }) {
       length: row.length || '',
       care: row.care || '',
       image_url: primaryImg,
+      related_images: existingUrls.slice(1),
       description: row.description || '',
       is_featured: Boolean(row.is_featured),
       is_active: row.is_active !== false,
     });
     setError('');
+    setRelatedUrlInput('');
+    setMediaPickerTarget(null);
     setFormOpen(true);
   };
 
@@ -115,20 +135,176 @@ export default function AdminProducts({ createTrigger = 0 }) {
     }
   };
 
-  const handlePicUpload = async (e) => {
+  const isVideoMediaUrl = (url) => /\.(mp4|webm|mov|m4v)(\?.*)?$/i.test(String(url || '').trim());
+
+  const getVideoDurationSeconds = (file) =>
+    new Promise((resolve, reject) => {
+      const objectUrl = URL.createObjectURL(file);
+      const video = document.createElement('video');
+      video.preload = 'metadata';
+      video.onloadedmetadata = () => {
+        const duration = Number(video.duration);
+        URL.revokeObjectURL(objectUrl);
+        resolve(duration);
+      };
+      video.onerror = () => {
+        URL.revokeObjectURL(objectUrl);
+        reject(new Error(`Unable to read video metadata for "${file.name}".`));
+      };
+      video.src = objectUrl;
+    });
+
+  const handleFeaturePicUpload = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
     setUploading(true);
     setError('');
     try {
-      const url = await storeService.uploadImage(file);
-      setForm((prev) => ({ ...prev, image_url: url }));
+      const uploadedUrl = await storeService.uploadImage(file);
+      const clean = String(uploadedUrl || '').trim();
+      if (clean) {
+        setForm((prev) => ({
+          ...prev,
+          image_url: clean,
+          related_images: (Array.isArray(prev.related_images) ? prev.related_images : []).filter(
+            (u) => String(u || '').trim() !== clean
+          ),
+        }));
+      }
     } catch (err) {
-      setError(err?.message || 'Image upload failed.');
+      setError(err?.message || 'Feature image upload failed.');
     } finally {
+      e.target.value = '';
       setUploading(false);
     }
   };
+
+  const handleRemoveFeatureImage = () => {
+    setForm((prev) => ({ ...prev, image_url: '' }));
+  };
+
+  const handleRelatedMediaUpload = async (e) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+    setUploadingRelated(true);
+    setError('');
+    try {
+      for (const file of files) {
+        if (file.type?.startsWith('video/') || isVideoMediaUrl(file.name)) {
+          const duration = await getVideoDurationSeconds(file);
+          if (!Number.isFinite(duration) || duration > 30) {
+            throw new Error(`Video "${file.name}" exceeds the 30-second maximum limit.`);
+          }
+        }
+      }
+      const uploadedUrls = await Promise.all(files.map((file) => storeService.uploadImage(file)));
+      setForm((prev) => {
+        const featureUrl = prev.image_url.trim();
+        const merged = [...(Array.isArray(prev.related_images) ? prev.related_images : [])];
+        uploadedUrls.forEach((url) => {
+          const clean = String(url || '').trim();
+          if (clean && clean !== featureUrl && !merged.includes(clean)) {
+            merged.push(clean);
+          }
+        });
+        return {
+          ...prev,
+          related_images: merged,
+        };
+      });
+    } catch (err) {
+      setError(err?.message || 'Related media upload failed.');
+    } finally {
+      e.target.value = '';
+      setUploadingRelated(false);
+    }
+  };
+
+  const handleRemoveRelatedMedia = (indexToRemove) => {
+    setForm((prev) => ({
+      ...prev,
+      related_images: (Array.isArray(prev.related_images) ? prev.related_images : []).filter(
+        (_, idx) => idx !== indexToRemove
+      ),
+    }));
+  };
+
+  const handleAddRelatedPath = () => {
+    const clean = relatedUrlInput.trim();
+    if (!clean) return;
+    setForm((prev) => {
+      const featureUrl = prev.image_url.trim();
+      const existing = Array.isArray(prev.related_images) ? prev.related_images : [];
+      if (clean === featureUrl || existing.includes(clean)) {
+        return prev;
+      }
+      return { ...prev, related_images: [...existing, clean] };
+    });
+    setRelatedUrlInput('');
+  };
+
+  const loadServerMediaList = async () => {
+    setLoadingServerMedia(true);
+    try {
+      const { files, folders } = await storeService.listUploadedMedia();
+      setServerMedia(files);
+      setServerFolders(folders);
+    } catch (err) {
+      setError(err?.message || 'Failed to load server uploads.');
+    } finally {
+      setLoadingServerMedia(false);
+    }
+  };
+
+  const openServerMediaPicker = async (target) => {
+    if (mediaPickerTarget === target) {
+      setMediaPickerTarget(null);
+      return;
+    }
+    setMediaPickerTarget(target);
+    await loadServerMediaList();
+  };
+
+  const handlePickServerMedia = (item) => {
+    if (mediaPickerTarget === 'feature') {
+      if (item.is_video) {
+        setError('Feature Image must be an image file, not a video.');
+        return;
+      }
+      setForm((prev) => ({
+        ...prev,
+        image_url: item.url,
+        related_images: (Array.isArray(prev.related_images) ? prev.related_images : []).filter(
+          (u) => String(u || '').trim() !== item.url
+        ),
+      }));
+      setMediaPickerTarget(null);
+      return;
+    }
+    if (mediaPickerTarget === 'related') {
+      setForm((prev) => {
+        const featureUrl = prev.image_url.trim();
+        const existing = Array.isArray(prev.related_images) ? prev.related_images : [];
+        if (existing.includes(item.url)) {
+          return { ...prev, related_images: existing.filter((u) => u !== item.url) };
+        }
+        if (item.url === featureUrl) {
+          return prev;
+        }
+        return { ...prev, related_images: [...existing, item.url] };
+      });
+    }
+  };
+
+  const filteredServerMedia = serverMedia.filter((item) => {
+    if (mediaPickerTarget === 'feature' && item.is_video) return false;
+    if (serverFolderFilter && item.folder !== serverFolderFilter) return false;
+    if (serverSearch.trim()) {
+      const q = serverSearch.trim().toLowerCase();
+      return item.name.toLowerCase().includes(q) || item.url.toLowerCase().includes(q);
+    }
+    return true;
+  });
 
   const handleFormSubmit = async (e) => {
     e.preventDefault();
@@ -149,8 +325,12 @@ export default function AdminProducts({ createTrigger = 0 }) {
       );
       return;
     }
-    if (form.is_active && !form.image_url.trim()) {
-      setError('Active products must include a primary product image URL.');
+    const featureUrl = form.image_url.trim();
+    const cleanRelated = [...(Array.isArray(form.related_images) ? form.related_images : [])]
+      .map((u) => String(u || '').trim())
+      .filter((u) => u && u !== featureUrl);
+    if (form.is_active && !featureUrl) {
+      setError('Active products must include a feature image URL.');
       return;
     }
     setSaving(true);
@@ -177,7 +357,8 @@ export default function AdminProducts({ createTrigger = 0 }) {
         weave: form.weave.trim(),
         length: form.length.trim(),
         care: form.care.trim(),
-        image_url: form.image_url.trim() || null,
+        image_url: featureUrl || null,
+        related_images: cleanRelated,
         description: form.description.trim(),
         is_featured: Boolean(form.is_featured),
         is_active: Boolean(form.is_active),
@@ -420,8 +601,8 @@ export default function AdminProducts({ createTrigger = 0 }) {
               />
             </div>
 
-            <div className="auth-field">
-              <label htmlFor="prod-pic">Product Pic (Upload or URL){form.is_active ? ' *' : ''}</label>
+            <div className="auth-field admin-field-full">
+              <label htmlFor="prod-pic">Feature Image (Upload, Server Uploads, or URL){form.is_active ? ' *' : ''}</label>
               <div className="admin-upload-row">
                 <input
                   id="prod-pic"
@@ -431,10 +612,198 @@ export default function AdminProducts({ createTrigger = 0 }) {
                   onChange={(e) => setForm((p) => ({ ...p, image_url: e.target.value }))}
                 />
                 <label className="admin-upload-btn">
-                  {uploading ? 'Uploading...' : 'Upload Pic'}
-                  <input type="file" accept="image/*" hidden onChange={handlePicUpload} />
+                  {uploading ? 'Uploading...' : 'Upload Feature'}
+                  <input type="file" accept="image/*" hidden onChange={handleFeaturePicUpload} />
                 </label>
+                <button
+                  type="button"
+                  className="admin-upload-btn admin-upload-btn-secondary"
+                  onClick={() => openServerMediaPicker('feature')}
+                >
+                  {mediaPickerTarget === 'feature' ? 'Close Server Uploads' : 'Select from Server'}
+                </button>
               </div>
+              {form.image_url.trim() && (
+                <div className="admin-image-preview-grid" aria-label="Feature image preview">
+                  <div className="admin-image-preview-item">
+                    <img
+                      src={resolveMediaUrl(form.image_url)}
+                      alt={`${form.product_name || 'Product'} feature preview`}
+                      className="admin-image-preview-thumb"
+                    />
+                    <span className="admin-image-primary-badge">Feature</span>
+                    <button
+                      type="button"
+                      className="admin-image-remove-btn"
+                      aria-label="Remove feature image"
+                      onClick={handleRemoveFeatureImage}
+                    >
+                      &times;
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="auth-field admin-field-full">
+              <label htmlFor="prod-related-media">Related Images &amp; Video (Max 30s)</label>
+              <div className="admin-upload-row">
+                <input
+                  type="text"
+                  placeholder="/uploads/products/... or /uploads/video.mp4"
+                  value={relatedUrlInput}
+                  onChange={(e) => setRelatedUrlInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleAddRelatedPath();
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  className="admin-upload-btn admin-upload-btn-secondary"
+                  onClick={handleAddRelatedPath}
+                >
+                  Add Path
+                </button>
+                <label className="admin-upload-btn" htmlFor="prod-related-media">
+                  {uploadingRelated ? 'Uploading...' : 'Upload Files'}
+                  <input
+                    id="prod-related-media"
+                    type="file"
+                    accept="image/*,video/mp4,video/webm,video/quicktime"
+                    multiple
+                    hidden
+                    onChange={handleRelatedMediaUpload}
+                  />
+                </label>
+                <button
+                  type="button"
+                  className="admin-upload-btn admin-upload-btn-secondary"
+                  onClick={() => openServerMediaPicker('related')}
+                >
+                  {mediaPickerTarget === 'related' ? 'Close Server Uploads' : 'Select from Server'}
+                </button>
+              </div>
+              {mediaPickerTarget && (
+                <div className="admin-server-picker" aria-label="Server uploads media picker">
+                  <div className="admin-server-picker-toolbar">
+                    <strong>
+                      {mediaPickerTarget === 'feature'
+                        ? 'Choose Feature Image from Server (/uploads)'
+                        : 'Select Related Images / Videos from Server (/uploads)'}
+                    </strong>
+                    <div className="admin-server-picker-filters">
+                      <select
+                        aria-label="Filter uploads folder"
+                        value={serverFolderFilter}
+                        onChange={(e) => setServerFolderFilter(e.target.value)}
+                      >
+                        <option value="">All folders</option>
+                        <option value="root">/uploads (root)</option>
+                        {serverFolders.map((folder) => (
+                          <option key={folder} value={folder}>
+                            /uploads/{folder}
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        type="search"
+                        placeholder="Search filename..."
+                        value={serverSearch}
+                        onChange={(e) => setServerSearch(e.target.value)}
+                      />
+                      <button
+                        type="button"
+                        className="admin-upload-btn admin-upload-btn-secondary"
+                        onClick={loadServerMediaList}
+                        disabled={loadingServerMedia}
+                      >
+                        {loadingServerMedia ? 'Refreshing...' : 'Refresh'}
+                      </button>
+                    </div>
+                  </div>
+                  {loadingServerMedia ? (
+                    <p className="admin-server-picker-empty">Loading files from /uploads...</p>
+                  ) : filteredServerMedia.length === 0 ? (
+                    <p className="admin-server-picker-empty">
+                      No matching media files found in /uploads. Upload files via WinSCP or the Upload button above.
+                    </p>
+                  ) : (
+                    <div className="admin-server-picker-grid">
+                      {filteredServerMedia.slice(0, 60).map((item) => {
+                        const isSelected =
+                          mediaPickerTarget === 'feature'
+                            ? form.image_url.trim() === item.url
+                            : (form.related_images || []).includes(item.url);
+                        return (
+                          <button
+                            key={item.url}
+                            type="button"
+                            className={`admin-server-picker-card${isSelected ? ' is-selected' : ''}`}
+                            onClick={() => handlePickServerMedia(item)}
+                            title={item.url}
+                          >
+                            {item.is_video ? (
+                              <video
+                                src={resolveMediaUrl(item.url)}
+                                className="admin-server-picker-thumb"
+                                muted
+                                playsInline
+                                preload="metadata"
+                              />
+                            ) : (
+                              <img
+                                src={resolveMediaUrl(item.url)}
+                                alt={item.name}
+                                className="admin-server-picker-thumb"
+                                loading="lazy"
+                              />
+                            )}
+                            <span className="admin-server-picker-name">{item.name}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+              {form.related_images?.length > 0 && (
+                <div className="admin-image-preview-grid" aria-label="Uploaded related media">
+                  {form.related_images.map((mediaUrl, idx) => {
+                    const isVideo = isVideoMediaUrl(mediaUrl);
+                    return (
+                      <div key={`${mediaUrl}-${idx}`} className="admin-image-preview-item">
+                        {isVideo ? (
+                          <video
+                            src={resolveMediaUrl(mediaUrl)}
+                            className="admin-image-preview-thumb"
+                            muted
+                            playsInline
+                            preload="metadata"
+                          />
+                        ) : (
+                          <img
+                            src={resolveMediaUrl(mediaUrl)}
+                            alt={`${form.product_name || 'Product'} related ${idx + 1}`}
+                            className="admin-image-preview-thumb"
+                          />
+                        )}
+                        {isVideo && <span className="admin-image-primary-badge">Video</span>}
+                        <button
+                          type="button"
+                          className="admin-image-remove-btn"
+                          aria-label={`Remove related media ${idx + 1}`}
+                          onClick={() => handleRemoveRelatedMedia(idx)}
+                        >
+                          &times;
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             <div className="auth-field admin-field-full">

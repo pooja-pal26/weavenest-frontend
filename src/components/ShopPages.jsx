@@ -507,7 +507,11 @@ export function CollectionPage({
         </aside>
 
         {/* Main Product Area */}
-        <div className="collection-main">
+        <div
+          className={`collection-main ${
+            selectedCategory === 'Black Pottery' ? 'is-black-pottery' : ''
+          }`}
+        >
           {selectedCategory === 'Black Pottery' && (
             <div className="collection-craft-intro">
               <h2>Nizamabad GI-Tagged Black Pottery</h2>

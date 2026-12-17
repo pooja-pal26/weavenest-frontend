@@ -691,6 +691,15 @@ export const storeService = {
     return uploadImageFile(file);
   },
 
+  async listUploadedMedia(folder = '') {
+    const query = folder ? `?folder=${encodeURIComponent(folder)}` : '';
+    const res = await apiRequest(`/upload/list${query}`);
+    return {
+      files: Array.isArray(res?.data) ? res.data : [],
+      folders: Array.isArray(res?.folders) ? res.folders : [],
+    };
+  },
+
   async fetchAdminProducts({ limit = 100 } = {}) {
     const res = await apiRequest(`/products?limit=${limit}&sort=featured`);
     return Array.isArray(res?.data) ? res.data : [];
